@@ -1,0 +1,178 @@
+'use client'
+import { useState, useEffect, useCallback } from 'react'
+import { Package, Search, RefreshCw, Brain, BarChart3 } from 'lucide-react'
+import axios from 'axios'
+import AIConfidenceTable from '../../components/AIConfidenceTable'
+import PriceIntelligenceCard from '../../components/PriceIntelligenceCard'
+
+const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+
+interface Product {
+  id: number
+  name: string
+  sku: string
+  category: string
+  current_stock: number
+  reorder_point?: number
+  reorder_threshold?: number
+  reorder_qty?: number
+  unit: string
+  selling_price: number
+  ai_assessment?: string | null
+  ai_urgency?: string | null
+  ai_days_left?: number | null
+  ai_recommended_action?: string | null
+}
+
+type Tab = 'stock' | 'ai' | 'prices'
+
+const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
+  { id: 'stock',  label: 'Stock Table',        icon: <Package size={15} /> },
+  { id: 'ai',    label: 'AI Confidence',       icon: <Brain size={15} /> },
+  { id: 'prices', label: 'Price Intelligence', icon: <BarChart3 size={15} /> },
+]
+
+function reorderAt(p: Product) { return p.reorder_threshold ?? p.reorder_point ?? 0 }
+
+function StockBadge({ p }: { p: Product }) {
+  const t = reorderAt(p)
+  if (p.current_stock === 0)
+    return <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded-full">🔴 Habis</span>
+  if (p.current_stock <= t * 0.5)
+    return <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded-full">🔴 Kritikal</span>
+  if (p.current_stock <= t)
+    return <span className="px-2 py-0.5 bg-yellow-100 text-yellow-700 text-xs rounded-full">🟡 Rendah</span>
+  return <span className="px-2 py-0.5 bg-green-100 text-green-700 text-xs rounded-full">🟢 OK</span>
+}
+
+export default function InventoryPage() {
+  const [tab, setTab] = useState<Tab>('stock')
+  const [products, setProducts] = useState<Product[]>([])
+  const [search, setSearch] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [lastUpdated, setLastUpdated] = useState('–')
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const res = await axios.get(`${API}/api/inventory`)
+      setProducts(res.data)
+      setLastUpdated(new Date().toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' }))
+    } catch {}
+    setLoading(false)
+  }, [])
+
+  useEffect(() => { load() }, [load])
+
+  const filtered = search.trim()
+    ? products.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()) || p.category?.toLowerCase().includes(search.toLowerCase()))
+    : products
+
+  const lowCount = products.filter((p) => p.current_stock <= reorderAt(p)).length
+  const critCount = products.filter((p) => p.current_stock === 0 || p.current_stock <= reorderAt(p) * 0.5).length
+
+  return (
+    <div className="min-h-screen bg-gray-50 px-4 sm:px-6 py-6">
+      <div className="max-w-5xl mx-auto space-y-5">
+
+        {/* Page Header */}
+        <div className="flex items-start justify-between">
+          <div>
+            <h1 className="text-2xl text-gray-900">Inventory Management</h1>
+            <p className="text-sm text-gray-500 mt-0.5">{products.length} products · Updated {lastUpdated}</p>
+          </div>
+          <button onClick={load} disabled={loading} className="flex items-center gap-2 px-4 py-2 text-sm bg-white border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50 disabled:opacity-50">
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
+        </div>
+
+        {/* Stats Row */}
+        <div className="grid grid-cols-3 gap-4">
+          <div className="bg-white rounded-xl border border-gray-200 p-4 text-center">
+            <p className="text-2xl text-blue-600">{products.length}</p>
+            <p className="text-xs text-gray-500 mt-1">Total Items</p>
+          </div>
+          <div className="bg-white rounded-xl border border-gray-200 p-4 text-center">
+            <p className="text-2xl text-yellow-600">{lowCount}</p>
+            <p className="text-xs text-gray-500 mt-1">Low Stock</p>
+          </div>
+          <div className="bg-white rounded-xl border border-gray-200 p-4 text-center">
+            <p className="text-2xl text-red-600">{critCount}</p>
+            <p className="text-xs text-gray-500 mt-1">Critical / Empty</p>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex gap-1 bg-white border border-gray-200 rounded-xl p-1">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm transition-colors ${tab === t.id ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'}`}
+            >
+              {t.icon}{t.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Tab Content */}
+        {tab === 'stock' && (
+          <div className="space-y-4">
+            {/* Search */}
+            <div className="relative">
+              <Search size={16} className="absolute left-3 top-3 text-gray-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari barang atau kategori…"
+                className="w-full pl-9 pr-4 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+              />
+            </div>
+
+            {/* Stock Table */}
+            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+              <div className="grid text-xs text-gray-500 border-b border-gray-100 px-5 py-3 bg-gray-50" style={{ gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1.5fr' }}>
+                <span>PRODUK</span><span>KATEGORI</span><span>STOK</span><span>HAD PESAN</span><span>HARGA (RM)</span><span>STATUS / AI</span>
+              </div>
+              <div className="divide-y divide-gray-100">
+                {filtered.length === 0 && (
+                  <div className="px-5 py-10 text-center text-sm text-gray-400">
+                    {search ? 'Tiada barang dijumpai.' : 'Tiada data — jalankan AI untuk analisis.'}
+                  </div>
+                )}
+                {filtered.map((p) => (
+                  <div key={p.id} className={`grid items-center px-5 py-3.5 hover:bg-gray-50 transition-colors ${p.current_stock === 0 ? 'bg-red-50/40' : p.current_stock <= reorderAt(p) ? 'bg-yellow-50/40' : ''}`} style={{ gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1.5fr' }}>
+                    <div>
+                      <p className="text-sm text-gray-900">{p.name}</p>
+                      <p className="text-xs text-gray-400">{p.sku}</p>
+                    </div>
+                    <p className="text-xs text-gray-600">{p.category}</p>
+                    <p className={`text-sm ${p.current_stock <= reorderAt(p) ? 'text-red-600' : 'text-gray-700'}`}>
+                      {p.current_stock} {p.unit}
+                    </p>
+                    <p className="text-xs text-gray-500">{reorderAt(p)} {p.unit}</p>
+                    <p className="text-sm text-gray-700">RM {p.selling_price?.toFixed(2)}</p>
+                    <div className="space-y-1">
+                      <StockBadge p={p} />
+                      {p.ai_recommended_action && (
+                        <p className="text-xs text-gray-500 truncate">{p.ai_recommended_action}</p>
+                      )}
+                      {!p.ai_recommended_action && p.current_stock <= reorderAt(p) && (
+                        <p className="text-xs text-orange-600">Order {p.reorder_qty ?? 10} {p.unit}</p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'ai' && <AIConfidenceTable />}
+        {tab === 'prices' && <PriceIntelligenceCard />}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,45 @@
+# Environment variables — NEVER commit these
+.env
+.env.local
+.env.production
+backend/.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+env/
+
+# Next.js build output
+frontend/.next/
+frontend/out/
+
+# Node modules
+node_modules/
+frontend/node_modules/
+
+# TypeScript incremental build
+frontend/tsconfig.tsbuildinfo
+frontend/next-env.d.ts
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs
+*.log
+npm-debug.log*
+
+# PriceCatcher data downloads (large CSVs)
+backend/pricecatcher_data/
+*.csv
