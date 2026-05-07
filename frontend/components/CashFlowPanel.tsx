@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { RefreshCw, TrendingUp, TrendingDown, DollarSign, Download } from 'lucide-react'
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts'
 import axios from 'axios'
+import { useLanguage } from '../lib/LanguageContext'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -29,6 +30,7 @@ interface CashflowData {
 }
 
 export default function CashFlowPanel() {
+  const { t } = useLanguage()
   const [data, setData] = useState<CashflowData | null>(null)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [chartType, setChartType] = useState<'line' | 'bar'>('line')
@@ -70,9 +72,9 @@ export default function CashFlowPanel() {
           <div className="w-10 h-10 rounded-xl bg-green-600 flex items-center justify-center">
             <DollarSign size={20} className="text-white" />
           </div>
-          <h2 className="text-xl text-gray-900">Cash Flow</h2>
+          <h2 className="text-xl text-gray-900">{t.cf_title}</h2>
         </div>
-        <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-400 text-sm">Loading...</div>
+        <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-400 text-sm">{t.cf_loading}</div>
       </div>
     )
   }
@@ -88,17 +90,17 @@ export default function CashFlowPanel() {
             <DollarSign size={20} className="text-white" />
           </div>
           <div>
-            <h2 className="text-xl text-gray-900">Cash Flow & Reports</h2>
-            <p className="text-xs text-gray-500 mt-0.5">7-day sales vs expenses from inventory data</p>
+            <h2 className="text-xl text-gray-900">{t.cf_title}</h2>
+            <p className="text-xs text-gray-500 mt-0.5">{t.cf_subtitle}</p>
           </div>
         </div>
         <div className="flex gap-2">
           <button onClick={handleDownload} className="flex items-center gap-2 px-3 py-2 text-sm bg-white border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50">
-            <Download size={14} />CSV
+            <Download size={14} />{t.cf_csv}
           </button>
           <button onClick={handleRefresh} disabled={isRefreshing} className="flex items-center gap-2 px-4 py-2 text-sm bg-white border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50 disabled:opacity-50">
             <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
-            Refresh
+            {t.cf_refresh}
           </button>
         </div>
       </div>
@@ -108,21 +110,21 @@ export default function CashFlowPanel() {
         <div className="bg-white rounded-xl border border-gray-200 p-4">
           <div className="flex items-center gap-2 mb-2">
             <TrendingUp size={15} className="text-green-600" />
-            <p className="text-xs text-gray-500">Total Sales (7d)</p>
+            <p className="text-xs text-gray-500">{t.cf_total_sales}</p>
           </div>
           <p className="text-2xl text-green-600">RM {data.total_sales.toLocaleString('en-MY', { minimumFractionDigits: 2 })}</p>
         </div>
         <div className="bg-white rounded-xl border border-gray-200 p-4">
           <div className="flex items-center gap-2 mb-2">
             <TrendingDown size={15} className="text-red-500" />
-            <p className="text-xs text-gray-500">Total Expenses (7d)</p>
+            <p className="text-xs text-gray-500">{t.cf_total_exp}</p>
           </div>
           <p className="text-2xl text-red-500">RM {data.total_expenses.toLocaleString('en-MY', { minimumFractionDigits: 2 })}</p>
         </div>
         <div className={`rounded-xl border p-4 ${isProfit ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
           <div className="flex items-center gap-2 mb-2">
             <DollarSign size={15} className={isProfit ? 'text-green-600' : 'text-red-600'} />
-            <p className="text-xs text-gray-500">Net Profit (7d)</p>
+            <p className="text-xs text-gray-500">{t.cf_net}</p>
           </div>
           <p className={`text-2xl ${isProfit ? 'text-green-600' : 'text-red-600'}`}>
             {isProfit ? '+' : ''}RM {net.toLocaleString('en-MY', { minimumFractionDigits: 2 })}
@@ -133,12 +135,12 @@ export default function CashFlowPanel() {
       {/* Chart Toggle */}
       <div className="bg-white rounded-xl border border-gray-200 p-5">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm text-gray-900">Daily Sales vs Expenses</h3>
+          <h3 className="text-sm text-gray-900">{t.cf_chart_title}</h3>
           <div className="flex gap-1 text-xs">
-            {(['line', 'bar'] as const).map((t) => (
-              <button key={t} onClick={() => setChartType(t)}
-                className={`px-3 py-1 rounded-lg capitalize ${chartType === t ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
-                {t}
+            {(['line', 'bar'] as const).map((ct) => (
+              <button key={ct} onClick={() => setChartType(ct)}
+                className={`px-3 py-1 rounded-lg capitalize ${chartType === ct ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
+                {ct === 'line' ? t.cf_line : t.cf_bar}
               </button>
             ))}
           </div>
@@ -152,8 +154,8 @@ export default function CashFlowPanel() {
                 <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `RM${v}`} />
                 <Tooltip formatter={(v) => `RM ${(v as number).toFixed(2)}`} />
                 <Legend />
-                <Line type="monotone" dataKey="sales" stroke="#16a34a" strokeWidth={2} dot={false} name="Sales" />
-                <Line type="monotone" dataKey="expenses" stroke="#ef4444" strokeWidth={2} dot={false} name="Expenses" />
+                <Line type="monotone" dataKey="sales" stroke="#16a34a" strokeWidth={2} dot={false} name={t.cf_sales_legend} />
+                <Line type="monotone" dataKey="expenses" stroke="#ef4444" strokeWidth={2} dot={false} name={t.cf_exp_legend} />
               </LineChart>
             ) : (
               <BarChart data={data.daily}>
@@ -162,8 +164,8 @@ export default function CashFlowPanel() {
                 <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `RM${v}`} />
                 <Tooltip formatter={(v) => `RM ${(v as number).toFixed(2)}`} />
                 <Legend />
-                <Bar dataKey="sales" fill="#16a34a" name="Sales" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="expenses" fill="#ef4444" name="Expenses" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="sales" fill="#16a34a" name={t.cf_sales_legend} radius={[3, 3, 0, 0]} />
+                <Bar dataKey="expenses" fill="#ef4444" name={t.cf_exp_legend} radius={[3, 3, 0, 0]} />
               </BarChart>
             )}
           </ResponsiveContainer>
@@ -173,7 +175,7 @@ export default function CashFlowPanel() {
       {/* Recent Transactions */}
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
         <div className="px-5 py-3 border-b border-gray-100">
-          <h3 className="text-sm text-gray-900">Recent Transactions</h3>
+          <h3 className="text-sm text-gray-900">{t.cf_transactions}</h3>
         </div>
         <div className="divide-y divide-gray-100 max-h-64 overflow-y-auto">
           {data.transactions.map((tx, i) => (

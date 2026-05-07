@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { MessageCircle, X, Send, Minimize2 } from 'lucide-react'
 import axios from 'axios'
+import { useLanguage } from '../lib/LanguageContext'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -11,26 +12,23 @@ interface Message {
   ts: string
 }
 
-const QUICK_REPLIES = [
-  'Barang mana yang nak habis?',
-  'Berapa untung hari ni?',
-  'Cadangkan barang nak order',
-  'Harga pasaran semasa',
-]
-
-export default function ChatBox({ language = 'ms' }: { language?: string }) {
+export default function ChatBox() {
+  const { t, lang } = useLanguage()
   const [open, setOpen] = useState(false)
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      role: 'assistant',
-      text: 'Hai! Saya Aisha, pembantu AI warung kamu 👋 Apa yang boleh saya bantu?',
-      ts: new Date().toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' }),
-    },
-  ])
+  const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+
+  // Reset greeting when language changes
+  useEffect(() => {
+    setMessages([{
+      role: 'assistant',
+      text: t.chat_greeting,
+      ts: new Date().toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' }),
+    }])
+  }, [lang, t.chat_greeting])
 
   useEffect(() => {
     if (open) {
@@ -38,6 +36,8 @@ export default function ChatBox({ language = 'ms' }: { language?: string }) {
       inputRef.current?.focus()
     }
   }, [messages, open])
+
+  const QUICK_REPLIES = [t.chat_qr1, t.chat_qr2, t.chat_qr3, t.chat_qr4]
 
   const send = async (text: string) => {
     const q = text.trim()
@@ -47,12 +47,12 @@ export default function ChatBox({ language = 'ms' }: { language?: string }) {
     setMessages((prev) => [...prev, { role: 'user', text: q, ts }])
     setLoading(true)
     try {
-      const res = await axios.post(`${API}/api/chat`, { question: q, language })
+      const res = await axios.post(`${API}/api/chat`, { question: q, language: lang })
       const aTs = new Date().toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' })
       setMessages((prev) => [...prev, { role: 'assistant', text: res.data.answer, ts: aTs }])
     } catch {
       const aTs = new Date().toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' })
-      setMessages((prev) => [...prev, { role: 'assistant', text: 'Maaf, AI sedang sibuk. Cuba lagi sebentar.', ts: aTs }])
+      setMessages((prev) => [...prev, { role: 'assistant', text: t.chat_error, ts: aTs }])
     } finally {
       setLoading(false)
     }
@@ -67,7 +67,6 @@ export default function ChatBox({ language = 'ms' }: { language?: string }) {
           className="fixed bottom-6 right-6 w-14 h-14 bg-blue-600 rounded-full flex items-center justify-center shadow-lg hover:bg-blue-700 transition-colors z-50"
         >
           <MessageCircle size={24} className="text-white" />
-          {/* Unread dot */}
           <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full border-2 border-white" />
         </button>
       )}
@@ -83,7 +82,7 @@ export default function ChatBox({ language = 'ms' }: { language?: string }) {
                 <p className="text-white text-sm">Aisha — Warung AI</p>
                 <div className="flex items-center gap-1">
                   <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
-                  <p className="text-blue-200 text-xs">Online</p>
+                  <p className="text-blue-200 text-xs">{t.chat_online}</p>
                 </div>
               </div>
             </div>
@@ -147,7 +146,7 @@ export default function ChatBox({ language = 'ms' }: { language?: string }) {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(input) } }}
-              placeholder="Tanya soalan…"
+              placeholder={t.chat_placeholder}
               className="flex-1 px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
               disabled={loading}
             />

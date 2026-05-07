@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { RefreshCw, AlertTriangle, XCircle, Package, Clock } from 'lucide-react'
 import axios from 'axios'
+import { useLanguage } from '../lib/LanguageContext'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -23,13 +24,8 @@ const typeIcon = {
   price_mismatch: <AlertTriangle size={16} />,
 }
 
-const typeLabel = {
-  out_of_stock: 'Out of Stock',
-  low_stock: 'Low Stock',
-  price_mismatch: 'Price Check',
-}
-
 export default function AlertsPanel() {
+  const { t } = useLanguage()
   const [alerts, setAlerts] = useState<Alert[]>([])
   const [total, setTotal] = useState(0)
   const [isRefreshing, setIsRefreshing] = useState(false)
@@ -71,9 +67,9 @@ export default function AlertsPanel() {
             <AlertTriangle size={20} className="text-white" />
           </div>
           <div>
-            <h2 className="text-xl text-gray-900">Active Alerts</h2>
+            <h2 className="text-xl text-gray-900">{t.ap_title}</h2>
             <p className="text-xs text-gray-500 mt-0.5">
-              Auto-derived from inventory · {total} alert{total !== 1 ? 's' : ''} active · Updated {lastUpdated}
+              {t.ap_subtitle} · {total} {t.ap_subtitle_alerts} · {t.ap_subtitle_updated} {lastUpdated}
             </p>
           </div>
         </div>
@@ -83,16 +79,16 @@ export default function AlertsPanel() {
           className="flex items-center gap-2 px-4 py-2 text-sm bg-white border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50 disabled:opacity-50"
         >
           <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
-          Refresh
+          {t.ap_refresh}
         </button>
       </div>
 
       {/* Priority Filter */}
       <div className="grid grid-cols-3 gap-4">
         {([
-          ['all', alerts.length, '⚡', 'All Alerts', 'bg-blue-100 border-blue-300 text-blue-600', 'hover:border-blue-200 hover:bg-blue-50'],
-          ['high', highCount, '🔴', 'High Priority', 'bg-red-100 border-red-300 text-red-600', 'hover:border-red-200 hover:bg-red-50'],
-          ['medium', medCount, '🟡', 'Medium Priority', 'bg-yellow-100 border-yellow-300 text-yellow-600', 'hover:border-yellow-200 hover:bg-yellow-50'],
+          ['all', alerts.length, '⚡', t.ap_all, 'bg-blue-100 border-blue-300 text-blue-600', 'hover:border-blue-200 hover:bg-blue-50'],
+          ['high', highCount, '🔴', t.ap_high, 'bg-red-100 border-red-300 text-red-600', 'hover:border-red-200 hover:bg-red-50'],
+          ['medium', medCount, '🟡', t.ap_medium, 'bg-yellow-100 border-yellow-300 text-yellow-600', 'hover:border-yellow-200 hover:bg-yellow-50'],
         ] as const).map(([lvl, count, emoji, label, activeClass, hoverClass]) => (
           <button
             key={lvl}
@@ -113,12 +109,17 @@ export default function AlertsPanel() {
         {filtered.length === 0 ? (
           <div className="px-5 py-10 text-center">
             <p className="text-2xl mb-2">✅</p>
-            <p className="text-gray-500 text-sm">No alerts — stok semua OK!</p>
+            <p className="text-gray-500 text-sm">{t.ap_none}</p>
           </div>
         ) : (
           <div className="divide-y divide-gray-100">
             {filtered.map((alert) => {
               const isHigh = alert.priority === 'high'
+              const typeLabel = {
+                out_of_stock: t.ap_type_out,
+                low_stock: t.ap_type_low,
+                price_mismatch: t.ap_type_price,
+              }
               return (
                 <div key={`${alert.id}-${alert.type}`} className={`flex items-start gap-4 px-5 py-4 ${isHigh ? 'bg-red-50' : 'bg-yellow-50/60'}`}>
                   <div className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${isHigh ? 'bg-red-100 text-red-600' : 'bg-yellow-100 text-yellow-700'}`}>
@@ -128,7 +129,7 @@ export default function AlertsPanel() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm text-gray-900">{alert.product}</span>
                       <span className={`text-xs px-2 py-0.5 rounded-full ${isHigh ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'}`}>
-                        {isHigh ? 'HIGH' : 'MEDIUM'}
+                        {isHigh ? t.ap_priority_high : t.ap_priority_med}
                       </span>
                       <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">
                         {typeLabel[alert.type]}
@@ -137,13 +138,13 @@ export default function AlertsPanel() {
                     <p className="text-xs text-gray-600 mt-0.5">{alert.message}</p>
                     {alert.days_left !== null && (
                       <p className="text-xs text-gray-400 mt-1 flex items-center gap-1">
-                        <Clock size={10} />{alert.days_left === 0 ? 'Out of stock now' : `~${alert.days_left} day(s) left`}
+                        <Clock size={10} />{alert.days_left === 0 ? t.ap_out_now : `~${alert.days_left} ${t.ap_days_left}`}
                       </p>
                     )}
                   </div>
                   <div className="text-right flex-shrink-0">
                     <p className="text-xs text-gray-500">{alert.stock}/{alert.threshold}</p>
-                    <p className="text-xs text-gray-400">stock/threshold</p>
+                    <p className="text-xs text-gray-400">{t.ap_stock_label}</p>
                   </div>
                 </div>
               )

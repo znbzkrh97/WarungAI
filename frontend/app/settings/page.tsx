@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import axios from 'axios'
 import Link from 'next/link'
+import { useLanguage } from '../../lib/LanguageContext'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -13,6 +14,7 @@ const LANGUAGES = [
 ]
 
 export default function SettingsPage() {
+  const { t, setLang } = useLanguage()
   const [ownerName, setOwnerName] = useState('')
   const [language, setLanguage] = useState('ms')
   const [saved, setSaved] = useState(false)
@@ -28,11 +30,12 @@ export default function SettingsPage() {
 
   async function save() {
     await axios.post(`${API}/api/settings`, { owner_name: ownerName, language })
+    setLang(language as 'ms' | 'en' | 'zh' | 'ta')
     setSaved(true)
     setTimeout(() => setSaved(false), 3000)
   }
 
-  if (loading) return <div className="flex items-center justify-center min-h-screen text-gray-400 text-lg">Loading...</div>
+  if (loading) return <div className="flex items-center justify-center min-h-screen text-gray-400 text-lg">{t.set_loading}</div>
 
   return (
     <main className="min-h-screen bg-gray-50">
@@ -40,8 +43,8 @@ export default function SettingsPage() {
         <div className="max-w-lg mx-auto flex items-center gap-4">
           <Link href="/" className="text-green-200 hover:text-white text-2xl">←</Link>
           <div>
-            <h1 className="text-xl font-bold">⚙️ Tetapan / Settings</h1>
-            <p className="text-green-200 text-sm">Nama kedai & bahasa pilihan</p>
+            <h1 className="text-xl font-bold">⚙️ {t.set_title}</h1>
+            <p className="text-green-200 text-sm">{t.set_subtitle}</p>
           </div>
         </div>
       </div>
@@ -50,22 +53,22 @@ export default function SettingsPage() {
         {/* Owner name */}
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
           <label className="block text-gray-700 font-semibold mb-2 text-base">
-            👤 Nama Tuan/Puan Kedai
+            {t.set_name_label}
           </label>
           <input
             type="text"
             value={ownerName}
             onChange={e => setOwnerName(e.target.value)}
-            placeholder="cth: Puan Azizah / Ah Moi / Lakshmi"
+            placeholder={t.set_name_placeholder}
             className="w-full border-2 border-gray-200 rounded-xl px-4 py-3 text-lg focus:outline-none focus:border-green-500"
           />
-          <p className="text-xs text-gray-400 mt-1">Nama ini akan digunakan dalam mesej Telegram.</p>
+          <p className="text-xs text-gray-400 mt-1">{t.set_name_hint}</p>
         </div>
 
-        {/* Language selector — big buttons */}
+        {/* Language selector */}
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
           <label className="block text-gray-700 font-semibold mb-3 text-base">
-            🌏 Bahasa Mesej Telegram
+            {t.set_lang_label}
           </label>
           <div className="space-y-2">
             {LANGUAGES.map(lang => (
@@ -83,16 +86,14 @@ export default function SettingsPage() {
               </button>
             ))}
           </div>
-          <p className="text-xs text-gray-400 mt-3">
-            AI akan hantar mesej dalam bahasa yang dipilih kepada pemilik kedai.
-          </p>
+          <p className="text-xs text-gray-400 mt-3">{t.set_lang_hint}</p>
         </div>
 
         <button
           onClick={save}
           className="w-full py-4 bg-green-700 text-white rounded-2xl text-xl font-bold hover:bg-green-800 transition-all active:scale-95 shadow-md"
         >
-          {saved ? '✅ Tersimpan!' : '💾 Simpan Tetapan'}
+          {saved ? t.set_saved : t.set_save}
         </button>
       </div>
     </main>

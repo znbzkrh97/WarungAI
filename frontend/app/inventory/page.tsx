@@ -4,6 +4,7 @@ import { Package, Search, RefreshCw, Brain, BarChart3 } from 'lucide-react'
 import axios from 'axios'
 import AIConfidenceTable from '../../components/AIConfidenceTable'
 import PriceIntelligenceCard from '../../components/PriceIntelligenceCard'
+import { useLanguage } from '../../lib/LanguageContext'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -34,26 +35,22 @@ interface MarketPrice {
 
 type Tab = 'stock' | 'ai' | 'prices'
 
-const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
-  { id: 'stock',  label: 'Stock Table',        icon: <Package size={15} /> },
-  { id: 'ai',    label: 'AI Confidence',       icon: <Brain size={15} /> },
-  { id: 'prices', label: 'Price Intelligence', icon: <BarChart3 size={15} /> },
-]
-
 function reorderAt(p: Product) { return p.reorder_threshold ?? p.reorder_point ?? 0 }
 
 function StockBadge({ p }: { p: Product }) {
-  const t = reorderAt(p)
+  const { t } = useLanguage()
+  const threshold = reorderAt(p)
   if (p.current_stock === 0)
-    return <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded-full">🔴 Habis</span>
-  if (p.current_stock <= t * 0.5)
-    return <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded-full">🔴 Kritikal</span>
-  if (p.current_stock <= t)
-    return <span className="px-2 py-0.5 bg-yellow-100 text-yellow-700 text-xs rounded-full">🟡 Rendah</span>
-  return <span className="px-2 py-0.5 bg-green-100 text-green-700 text-xs rounded-full">🟢 OK</span>
+    return <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded-full">{t.badge_empty}</span>
+  if (p.current_stock <= threshold * 0.5)
+    return <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded-full">{t.badge_critical}</span>
+  if (p.current_stock <= threshold)
+    return <span className="px-2 py-0.5 bg-yellow-100 text-yellow-700 text-xs rounded-full">{t.badge_low}</span>
+  return <span className="px-2 py-0.5 bg-green-100 text-green-700 text-xs rounded-full">{t.badge_ok}</span>
 }
 
 export default function InventoryPage() {
+  const { t } = useLanguage()
   const [tab, setTab] = useState<Tab>('stock')
   const [products, setProducts] = useState<Product[]>([])
   const [marketPrices, setMarketPrices] = useState<MarketPrice[]>([])
@@ -98,6 +95,12 @@ export default function InventoryPage() {
   const lowCount = products.filter((p) => p.current_stock <= reorderAt(p)).length
   const critCount = products.filter((p) => p.current_stock === 0 || p.current_stock <= reorderAt(p) * 0.5).length
 
+  const TABS = [
+    { id: 'stock' as Tab,   label: t.inv_tab_stock,   icon: <Package size={15} /> },
+    { id: 'ai' as Tab,     label: t.inv_tab_ai,     icon: <Brain size={15} /> },
+    { id: 'prices' as Tab,  label: t.inv_tab_prices,  icon: <BarChart3 size={15} /> },
+  ]
+
   return (
     <div className="min-h-screen bg-gray-50 px-4 sm:px-6 py-6">
       <div className="max-w-5xl mx-auto space-y-5">
@@ -105,12 +108,12 @@ export default function InventoryPage() {
         {/* Page Header */}
         <div className="flex items-start justify-between">
           <div>
-            <h1 className="text-2xl text-gray-900">Inventory Management</h1>
-            <p className="text-sm text-gray-500 mt-0.5">{products.length} products · Updated {lastUpdated}</p>
+            <h1 className="text-2xl text-gray-900">{t.inv_title}</h1>
+            <p className="text-sm text-gray-500 mt-0.5">{products.length} {t.inv_subtitle_products} · {t.inv_subtitle_updated} {lastUpdated}</p>
           </div>
           <button onClick={load} disabled={loading} className="flex items-center gap-2 px-4 py-2 text-sm bg-white border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50 disabled:opacity-50">
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            Refresh
+            {t.refresh}
           </button>
         </div>
 
@@ -118,27 +121,27 @@ export default function InventoryPage() {
         <div className="grid grid-cols-3 gap-4">
           <div className="bg-white rounded-xl border border-gray-200 p-4 text-center">
             <p className="text-2xl text-blue-600">{products.length}</p>
-            <p className="text-xs text-gray-500 mt-1">Total Items</p>
+            <p className="text-xs text-gray-500 mt-1">{t.inv_total}</p>
           </div>
           <div className="bg-white rounded-xl border border-gray-200 p-4 text-center">
             <p className="text-2xl text-yellow-600">{lowCount}</p>
-            <p className="text-xs text-gray-500 mt-1">Low Stock</p>
+            <p className="text-xs text-gray-500 mt-1">{t.inv_low}</p>
           </div>
           <div className="bg-white rounded-xl border border-gray-200 p-4 text-center">
             <p className="text-2xl text-red-600">{critCount}</p>
-            <p className="text-xs text-gray-500 mt-1">Critical / Empty</p>
+            <p className="text-xs text-gray-500 mt-1">{t.inv_critical}</p>
           </div>
         </div>
 
         {/* Tabs */}
         <div className="flex gap-1 bg-white border border-gray-200 rounded-xl p-1">
-          {TABS.map((t) => (
+          {TABS.map((tab_item) => (
             <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm transition-colors ${tab === t.id ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'}`}
+              key={tab_item.id}
+              onClick={() => setTab(tab_item.id)}
+              className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm transition-colors ${tab === tab_item.id ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'}`}
             >
-              {t.icon}{t.label}
+              {tab_item.icon}{tab_item.label}
             </button>
           ))}
         </div>
@@ -153,7 +156,7 @@ export default function InventoryPage() {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari barang atau kategori…"
+                placeholder={t.inv_search}
                 className="w-full pl-9 pr-4 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
               />
             </div>
@@ -161,12 +164,12 @@ export default function InventoryPage() {
             {/* Stock Table */}
             <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
               <div className="grid text-xs text-gray-500 border-b border-gray-100 px-5 py-3 bg-gray-50" style={{ gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1.2fr 1.5fr' }}>
-                <span>PRODUK</span><span>KATEGORI</span><span>STOK</span><span>HAD PESAN</span><span>HARGA (RM)</span><span>HARGA PASARAN</span><span>STATUS / AI</span>
+                <span>{t.inv_col_product}</span><span>{t.inv_col_cat}</span><span>{t.inv_col_stock}</span><span>{t.inv_col_reorder}</span><span>{t.inv_col_price}</span><span>HARGA PASARAN</span><span>{t.inv_col_status}</span>
               </div>
               <div className="divide-y divide-gray-100">
                 {filtered.length === 0 && (
                   <div className="px-5 py-10 text-center text-sm text-gray-400">
-                    {search ? 'Tiada barang dijumpai.' : 'Tiada data — jalankan AI untuk analisis.'}
+                    {search ? t.inv_no_search : t.inv_no_data}
                   </div>
                 )}
                 {filtered.map((p) => {

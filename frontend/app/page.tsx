@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import axios from 'axios'
 import { RefreshCw, FastForward, Globe, RotateCcw } from 'lucide-react'
 import RestockBudgetCard from '../components/RestockBudgetCard'
+import { useLanguage } from '../lib/LanguageContext'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -24,11 +25,6 @@ interface Product {
   ai_recommended_action?: string | null
 }
 
-interface Settings {
-  owner_name: string
-  language: string
-}
-
 interface AgentEvent {
   timestamp: string
   agent: string
@@ -43,41 +39,6 @@ interface MarketPrice {
   premise_name: string
   district: string
   price: number
-}
-
-const UI_TEXT = {
-  ms: {
-    runAgent: 'Semakan AI', running: 'AI sedang bekerja...', simulate: 'Simulasi 3 Hari',
-    simulating: 'Simulasi berjalan...', totalProducts: 'Jumlah Barang', lowStock: 'Stok Rendah',
-    critical: 'Kritikal / Kosong', agentFeed: 'Log AI Langsung', priceIntel: 'Harga Pasaran',
-    ok: '🟢 OK', low: '🟡 Rendah', critical_badge: '🔴 Kritikal',
-    noData: 'AI memantau... sedang menganalisis stok.', greeting: 'Selamat datang',
-    resetStock: 'Reset Stok', resetting: 'Muat semula...', nextCheck: 'Semakan dalam',
-  },
-  en: {
-    runAgent: 'Run AI Check', running: 'AI is working...', simulate: 'Simulate 3 Days',
-    simulating: 'Simulating...', totalProducts: 'Total Products', lowStock: 'Low Stock',
-    critical: 'Critical / Empty', agentFeed: 'Live Agent Log', priceIntel: 'Market Prices',
-    ok: '🟢 OK', low: '🟡 Low', critical_badge: '🔴 Critical',
-    noData: 'AI monitoring... analysing stock.', greeting: 'Welcome',
-    resetStock: 'Reset Stock', resetting: 'Resetting...', nextCheck: 'Next check in',
-  },
-  zh: {
-    runAgent: '运行AI检查', running: 'AI正在工作...', simulate: '模拟3天',
-    simulating: '模拟中...', totalProducts: '商品总数', lowStock: '库存不足',
-    critical: '紧急 / 空', agentFeed: '实时Agent日志', priceIntel: '市场价格',
-    ok: '🟢 正常', low: '🟡 偏低', critical_badge: '🔴 紧急',
-    noData: 'AI监控中...', greeting: '欢迎',
-    resetStock: '重置库存', resetting: '重置中...', nextCheck: '下次检查',
-  },
-  ta: {
-    runAgent: 'AI இயக்கு', running: 'AI வேலை செய்கிறது...', simulate: '3 நாட்கள் உருவகம்',
-    simulating: 'உருவகம்...', totalProducts: 'மொத்த பொருட்கள்', lowStock: 'குறைந்த சரக்கு',
-    critical: 'அவசரம் / காலி', agentFeed: 'நேரடி Agent பதிவு', priceIntel: 'சந்தை விலைகள்',
-    ok: '🟢 சரி', low: '🟡 குறைவு', critical_badge: '🔴 அவசரம்',
-    noData: 'AI கண்காணிக்கிறது...', greeting: 'வரவேற்கிறோம்',
-    resetStock: 'சரக்கு மீட்டமை', resetting: 'மீட்டமைக்கிறது...', nextCheck: 'அடுத்த சோதனை',
-  },
 }
 
 const LANGUAGE_FLAGS: Record<string, string> = {
@@ -99,9 +60,8 @@ const EVENT_COLOR: Record<string, string> = {
 }
 
 export default function Dashboard() {
-  const [products, setProducts] = useState<Product[]>([])
-  const [settings, setSettings] = useState<Settings>({ owner_name: 'Puan Azizah', language: 'ms' })
-  const [savingLang, setSavingLang] = useState(false)
+  const { t, lang, setLang } = useLanguage()
+  const [ownerName, setOwnerName] = useState('Puan Azizah')
   const [langOpen, setLangOpen] = useState(false)
 
   const [runId, setRunId] = useState<string | null>(null)
@@ -115,11 +75,11 @@ export default function Dashboard() {
   const [stockFilter, setStockFilter] = useState<'all' | 'critical' | 'low' | 'ok'>('all')
   const [marketPrices, setMarketPrices] = useState<MarketPrice[]>([])
   const [fetchingPrices, setFetchingPrices] = useState(false)
+  const [products, setProducts] = useState<Product[]>([])
   const [simulating, setSimulating] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [countdown, setCountdown] = useState<number | null>(null)
 
-  // auto-loop refs — declared before any useEffect that references them
   const autoStarted = useRef(false)
   const loopTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const countdownTimer = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -130,14 +90,12 @@ export default function Dashboard() {
     loopTimer.current = null; countdownTimer.current = null
   }
 
-  const t = UI_TEXT[settings.language as keyof typeof UI_TEXT] || UI_TEXT.ms
-
   const fetchInventory = useCallback(async () => {
     try { const r = await axios.get(`${API}/api/inventory`); setProducts(r.data) } catch {}
   }, [])
 
   const fetchSettings = useCallback(async () => {
-    try { const r = await axios.get(`${API}/api/settings`); setSettings(r.data) } catch {}
+    try { const r = await axios.get(`${API}/api/settings`); setOwnerName(r.data.owner_name) } catch {}
   }, [])
 
   const fetchMarketPrices = useCallback(async () => {
@@ -152,8 +110,6 @@ export default function Dashboard() {
     fetchInventory(); fetchSettings(); fetchMarketPrices(); fetchCashflow()
   }, [fetchInventory, fetchSettings, fetchMarketPrices, fetchCashflow])
 
-  // Auto-loop: when agent finishes, wait 2 min then run again.
-  // Declared before the mount effect so autoStarted.current is false on first fire.
   const AUTO_WAIT = 120
   useEffect(() => {
     if (!autoStarted.current || !agentDone) return
@@ -172,7 +128,6 @@ export default function Dashboard() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentDone])
 
-  // Auto-start on page load
   useEffect(() => {
     autoStarted.current = true
     startAgent()
@@ -214,7 +169,7 @@ export default function Dashboard() {
     await axios.post(`${API}/api/simulate?days=3`)
     await fetchInventory()
     setSimulating(false)
-    startAgent() // immediately analyse after stock is burned down
+    startAgent()
   }
 
   async function resetStock() {
@@ -222,14 +177,7 @@ export default function Dashboard() {
     await axios.post(`${API}/api/inventory/reset`)
     await fetchInventory()
     setResetting(false)
-    startAgent() // run agent after refill so it detects stock is now OK
-  }
-
-  async function changeLanguage(lang: string) {
-    setSavingLang(true); setLangOpen(false)
-    await axios.post(`${API}/api/settings`, { language: lang })
-    setSettings(prev => ({ ...prev, language: lang }))
-    setSavingLang(false)
+    startAgent()
   }
 
   async function fetchPrices() {
@@ -243,10 +191,10 @@ export default function Dashboard() {
   const critCount = products.filter(p => p.current_stock === 0 || p.current_stock <= reorderAt(p) * 0.5).length
 
   function stockBadge(p: Product) {
-    const t2 = reorderAt(p)
-    if (p.current_stock === 0 || p.current_stock <= t2 * 0.5)
+    const threshold = reorderAt(p)
+    if (p.current_stock === 0 || p.current_stock <= threshold * 0.5)
       return <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded-full">{t.critical_badge}</span>
-    if (p.current_stock <= t2)
+    if (p.current_stock <= threshold)
       return <span className="px-2 py-0.5 bg-yellow-100 text-yellow-700 text-xs rounded-full">{t.low}</span>
     return <span className="px-2 py-0.5 bg-green-100 text-green-700 text-xs rounded-full">{t.ok}</span>
   }
@@ -278,7 +226,7 @@ export default function Dashboard() {
         <div className="flex items-start justify-between flex-wrap gap-3">
           <div>
             <h1 className="text-2xl text-gray-900">Dashboard</h1>
-            <p className="text-sm text-gray-500 mt-0.5">{t.greeting}, {settings.owner_name}!</p>
+            <p className="text-sm text-gray-500 mt-0.5">{t.greeting}, {ownerName}!</p>
           </div>
 
           {/* Actions */}
@@ -287,19 +235,18 @@ export default function Dashboard() {
             <div className="relative">
               <button
                 onClick={() => setLangOpen(o => !o)}
-                disabled={savingLang}
-                className="flex items-center gap-1.5 px-3 py-2 text-sm bg-white border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                className="flex items-center gap-1.5 px-3 py-2 text-sm bg-white border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50"
               >
                 <Globe size={14} />
-                {LANGUAGE_FLAGS[settings.language]}
+                {LANGUAGE_FLAGS[lang]}
               </button>
               {langOpen && (
                 <div className="absolute right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-lg z-50 py-1 min-w-[120px]">
                   {Object.entries(LANGUAGE_FLAGS).map(([code, label]) => (
                     <button
                       key={code}
-                      onClick={() => changeLanguage(code)}
-                      className={`w-full text-left px-4 py-2 text-sm transition-colors ${settings.language === code ? 'bg-blue-50 text-blue-700' : 'text-gray-700 hover:bg-gray-50'}`}
+                      onClick={() => { setLang(code as 'ms' | 'en' | 'zh' | 'ta'); setLangOpen(false) }}
+                      className={`w-full text-left px-4 py-2 text-sm transition-colors ${lang === code ? 'bg-blue-50 text-blue-700' : 'text-gray-700 hover:bg-gray-50'}`}
                     >
                       {label}
                     </button>
@@ -315,11 +262,11 @@ export default function Dashboard() {
                 : 'bg-gray-50 border-gray-200 text-gray-500'
             }`}>
               {!agentDone ? (
-                <><RefreshCw size={12} className="animate-spin" />AI sedang bekerja...</>
+                <><RefreshCw size={12} className="animate-spin" />{t.running}</>
               ) : countdown !== null ? (
                 <><span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />{t.nextCheck} {Math.floor(countdown / 60)}m {countdown % 60}s</>
               ) : (
-                <><span className="w-2 h-2 rounded-full bg-green-400" />AI aktif</>
+                <><span className="w-2 h-2 rounded-full bg-green-400" />{t.aiActive}</>
               )}
             </div>
 
@@ -530,7 +477,7 @@ export default function Dashboard() {
           {/* Right: restock budget + price intelligence */}
           <div className="space-y-5">
 
-          <RestockBudgetCard products={products} cashOnHand={cashOnHand} language={settings.language} />
+          <RestockBudgetCard products={products} cashOnHand={cashOnHand} language={lang} />
 
           <div className="bg-white rounded-xl border border-gray-200 overflow-hidden flex flex-col">
             <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
@@ -541,19 +488,19 @@ export default function Dashboard() {
                 className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 disabled:opacity-50"
               >
                 <RefreshCw size={12} className={fetchingPrices ? 'animate-spin' : ''} />
-                {fetchingPrices ? 'Memuat...' : 'Muat'}
+                {fetchingPrices ? t.loading : t.refresh}
               </button>
             </div>
             <div className="p-3 space-y-3 overflow-y-auto max-h-[420px]">
               {Object.keys(priceByItem).length === 0 ? (
                 <div className="text-center py-8">
-                  <p className="text-xs text-gray-400 mb-3">Tiada data harga.</p>
+                  <p className="text-xs text-gray-400 mb-3">{t.noPrice}</p>
                   <button
                     onClick={fetchPrices}
                     disabled={fetchingPrices}
                     className="px-3 py-1.5 text-xs bg-blue-600 text-white rounded-lg disabled:opacity-50"
                   >
-                    Fetch Harga Pasaran
+                    {t.fetchPrice}
                   </button>
                 </div>
               ) : (
@@ -564,7 +511,7 @@ export default function Dashboard() {
                     <div key={itemName} className={`rounded-lg p-3 border ${inStock ? 'border-blue-200 bg-blue-50/50' : 'border-gray-100 bg-gray-50'}`}>
                       <div className="flex items-start justify-between gap-1 mb-1">
                         <p className="text-xs text-gray-700 truncate flex-1">{itemName}</p>
-                        {inStock && <span className="text-[10px] bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded shrink-0">Stok Anda</span>}
+                        {inStock && <span className="text-[10px] bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded shrink-0">{t.yourStock}</span>}
                       </div>
                       <p className="text-base text-green-600">RM{cheapest.price.toFixed(2)}</p>
                       <p className="text-xs text-gray-400 truncate">{cheapest.premise_name} · {cheapest.district}</p>

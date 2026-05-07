@@ -3,14 +3,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { LayoutDashboard, Package, DollarSign, BellRing, ScrollText, Settings } from 'lucide-react'
 import ChatBox from './ChatBox'
-
-const NAV_ITEMS = [
-  { href: '/',          tab: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={18} /> },
-  { href: '/inventory', tab: 'inventory', label: 'Inventory', icon: <Package size={18} /> },
-  { href: '/cashflow',  tab: 'cashflow',  label: 'Cash Flow', icon: <DollarSign size={18} /> },
-  { href: '/alerts',    tab: 'alerts',    label: 'Alerts',    icon: <BellRing size={18} /> },
-  { href: '/logs',      tab: 'logs',      label: 'AI Logs',   icon: <ScrollText size={18} /> },
-]
+import { useLanguage } from '../lib/LanguageContext'
 
 interface NavBarProps {
   activeTab?: string
@@ -19,6 +12,15 @@ interface NavBarProps {
 
 export default function NavBar({ activeTab, onTabChange }: NavBarProps = {}) {
   const pathname = usePathname()
+  const { t } = useLanguage()
+
+  const NAV_ITEMS = [
+    { href: '/',          tab: 'dashboard', label: t.nav_dashboard, icon: <LayoutDashboard size={18} /> },
+    { href: '/inventory', tab: 'inventory', label: t.nav_inventory, icon: <Package size={18} /> },
+    { href: '/cashflow',  tab: 'cashflow',  label: t.nav_cashflow,  icon: <DollarSign size={18} /> },
+    { href: '/alerts',    tab: 'alerts',    label: t.nav_alerts,    icon: <BellRing size={18} /> },
+    { href: '/logs',      tab: 'logs',      label: t.nav_logs,      icon: <ScrollText size={18} /> },
+  ]
 
   const isActive = (item: typeof NAV_ITEMS[0]) =>
     activeTab ? activeTab === item.tab : pathname === item.href
@@ -57,7 +59,7 @@ export default function NavBar({ activeTab, onTabChange }: NavBarProps = {}) {
             })}
           </div>
 
-          {/* Right: Settings (mobile) */}
+          {/* Right: Settings icon (mobile) */}
           {onTabChange ? (
             <button onClick={() => onTabChange('logs')} className="text-gray-500 hover:text-gray-700 transition-colors sm:hidden">
               <Settings size={20} />

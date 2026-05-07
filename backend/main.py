@@ -529,6 +529,28 @@ class TelegramConfigRequest(BaseModel):
     chat_id: str = ''
 
 
+@app.get('/api/telegram/status')
+def telegram_status():
+    """Return bot username and whether a chat_id is registered."""
+    import httpx as _httpx
+    token = os.getenv('TELEGRAM_BOT_TOKEN', '')
+    bot_username = None
+    if token:
+        try:
+            r = _httpx.get(f'https://api.telegram.org/bot{token}/getMe', timeout=5)
+            if r.status_code == 200:
+                bot_username = r.json().get('result', {}).get('username')
+        except Exception:
+            pass
+    settings = get_settings()
+    chat_id = settings.get('telegram_chat_id', '') or os.getenv('TELEGRAM_CHAT_ID', '')
+    return {
+        'connected': bool(chat_id),
+        'bot_username': bot_username,
+        'chat_id_set': bool(chat_id),
+    }
+
+
 @app.post('/api/telegram/config')
 def save_telegram_config(body: TelegramConfigRequest):
     """Save Telegram chat_id to settings table."""
@@ -583,6 +605,69 @@ def test_telegram_alert(body: TelegramConfigRequest):
         raise HTTPException(status_code=resp.status_code, detail=resp.text)
     except httpx.RequestError as e:
         raise HTTPException(status_code=503, detail=f'Telegram unreachable: {e}')
+
+
+# ── Telegram webhook (shared bot registration) ───────────────────────────────
+
+@app.post('/api/telegram/webhook')
+async def telegram_webhook(data: dict):
+    """
+    Telegram sends every incoming message here.
+    When a user presses Start (or sends any message), we capture their chat_id
+    and save it to settings, then send a confirmation message.
+    Register this URL in BotFather: /setwebhook
+    """
+    try:
+        message = data.get('message') or data.get('my_chat_member', {})
+        chat = message.get('chat', {})
+        chat_id = str(chat.get('id', ''))
+        if not chat_id:
+            return {'ok': True}
+
+        update_setting('telegram_chat_id', chat_id)
+
+        import httpx as _httpx
+        token = os.getenv('TELEGRAM_BOT_TOKEN', '')
+        if token:
+            settings = get_settings()
+            owner = settings.get('owner_name', 'Tuan/Puan')
+            _httpx.post(
+                f'https://api.telegram.org/bot{token}/sendMessage',
+                json={
+                    'chat_id': chat_id,
+                    'parse_mode': 'HTML',
+                    'text': (
+                        f'👋 <b>Selamat datang ke Warung AI!</b>\n\n'
+                        f'Telegram anda telah berjaya didaftarkan, {owner}.\n\n'
+                        '✅ Mulai sekarang, semua amaran stok dan laporan harian '
+                        'akan dihantar ke sini secara automatik.\n\n'
+                        '<i>🤖 Warung AI | Dikuasakan oleh Claude AI</i>'
+                    ),
+                },
+                timeout=10,
+            )
+    except Exception:
+        pass  # never let webhook errors crash the server
+
+    return {'ok': True}
+
+
+@app.get('/api/telegram/set-webhook')
+def set_webhook(url: str):
+    """
+    Helper endpoint — call once after deployment to register the webhook with Telegram.
+    Example: GET /api/telegram/set-webhook?url=https://your-backend.railway.app/api/telegram/webhook
+    """
+    import httpx as _httpx
+    token = os.getenv('TELEGRAM_BOT_TOKEN', '')
+    if not token:
+        raise HTTPException(status_code=500, detail='TELEGRAM_BOT_TOKEN not set')
+    resp = _httpx.post(
+        f'https://api.telegram.org/bot{token}/setWebhook',
+        json={'url': url},
+        timeout=10,
+    )
+    return resp.json()
 
 
 # ── Simulate (demo) ───────────────────────────────────────────────────────────

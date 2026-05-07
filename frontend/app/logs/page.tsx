@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import axios from 'axios'
 import Link from 'next/link'
+import { useLanguage } from '../../lib/LanguageContext'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -22,6 +23,7 @@ const TOOL_EMOJI: Record<string, string> = {
 }
 
 export default function LogsPage() {
+  const { t } = useLanguage()
   const [logs, setLogs] = useState<Log[]>([])
 
   useEffect(() => {
@@ -34,8 +36,8 @@ export default function LogsPage() {
         <div className="max-w-4xl mx-auto flex items-center gap-4">
           <Link href="/" className="text-green-200 hover:text-white text-2xl">←</Link>
           <div>
-            <h1 className="text-xl font-bold">📋 Agent Decision Log</h1>
-            <p className="text-green-200 text-sm">Setiap tindakan AI direkodkan di sini</p>
+            <h1 className="text-xl font-bold">📋 {t.logs_title}</h1>
+            <p className="text-green-200 text-sm">{t.logs_subtitle}</p>
           </div>
         </div>
       </div>
@@ -43,7 +45,7 @@ export default function LogsPage() {
       <div className="max-w-4xl mx-auto p-6 space-y-3">
         {logs.length === 0 && (
           <div className="text-center text-gray-400 py-12 text-lg">
-            Tiada log lagi. Tekan &quot;Semak Stok&quot; untuk mula.
+            {t.logs_empty}
           </div>
         )}
         {logs.map(log => (

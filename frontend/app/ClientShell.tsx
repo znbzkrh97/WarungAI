@@ -7,6 +7,7 @@ import InventoryPage from './inventory/page'
 import CashFlowPage from './cashflow/page'
 import AlertsPage from './alerts/page'
 import LogsPage from './logs/page'
+import { LanguageProvider } from '../lib/LanguageContext'
 
 type Tab = 'dashboard' | 'inventory' | 'cashflow' | 'alerts' | 'logs'
 
@@ -51,7 +52,7 @@ export default function ClientShell() {
   }, [])
 
   return (
-    <>
+    <LanguageProvider>
       <NavBar activeTab={tab} onTabChange={switchTab} />
       <div className="pt-14">
         <div className={tab !== 'dashboard' ? 'hidden' : ''}>
@@ -70,6 +71,6 @@ export default function ClientShell() {
           {visited.current.has('logs') && <LogsPage />}
         </div>
       </div>
-    </>
+    </LanguageProvider>
   )
 }
