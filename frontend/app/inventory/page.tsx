@@ -177,7 +177,7 @@ export default function InventoryPage() {
             {/* Stock Table */}
             <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
               <div className="grid text-xs text-gray-500 border-b border-gray-100 px-5 py-3 bg-gray-50" style={{ gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1.2fr 1.5fr' }}>
-                <span>{t.inv_col_product}</span><span>{t.inv_col_cat}</span><span>{t.inv_col_stock}</span><span>{t.inv_col_reorder}</span><span>{t.inv_col_price}</span><span>HARGA PASARAN</span><span>{t.inv_col_status}</span>
+                <span>{t.inv_col_product}</span><span>{t.inv_col_cat}</span><span>{t.inv_col_stock}</span><span>{t.inv_col_reorder}</span><span>{t.inv_col_price}</span><span>{t.inv_col_market_price}</span><span>{t.inv_col_status}</span>
               </div>
               <div className="divide-y divide-gray-100">
                 {filtered.length === 0 && (

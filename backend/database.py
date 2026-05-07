@@ -13,17 +13,20 @@ sb = create_client(os.getenv('SUPABASE_URL'), os.getenv('SUPABASE_KEY'))
 logger = logging.getLogger(__name__)
 
 
-def _db(fn, *args, retries: int = 3, delay: float = 2.0, **kwargs):
+def _db(fn, *args, name: str = '', retries: int = 3, delay: float = 2.0, **kwargs):
     """Run a Supabase call with retries on transient errors (e.g. Cloudflare 1101)."""
+    import inspect
+    label = name or (inspect.stack()[1].function if len(inspect.stack()) > 1 else '?')
+    logger.debug('DB call: %s', label)
     for attempt in range(retries):
         try:
             return fn(*args, **kwargs)
         except Exception as e:
             if attempt < retries - 1:
-                logger.warning('Supabase transient error (attempt %d/%d): %s', attempt + 1, retries, e)
+                logger.warning('Supabase transient error in %s (attempt %d/%d): %s', label, attempt + 1, retries, e)
                 time.sleep(delay * (attempt + 1))
             else:
-                logger.error('Supabase call failed after %d attempts: %s', retries, e)
+                logger.error('Supabase call FAILED in %s after %d attempts: %s', label, retries, e)
                 raise
 
 
@@ -189,9 +192,34 @@ def get_market_prices_today() -> list[dict]:
     return pricecatcher + deduped_web
 
 
+# In-memory cache: avoids ILIKE on market_prices which crashes PostgREST (Cloudflare 1101)
+_web_price_cache: dict[str, str] = {}  # item_key → fetched_date
+_web_price_cache_date: str = ''
+
+
+def _web_cache_key(item_name: str) -> str:
+    return item_name[:8].upper()
+
+
+def get_web_price_date(item_name: str) -> str | None:
+    """Check in-memory cache instead of DB — ILIKE queries crash PostgREST on large tables."""
+    global _web_price_cache, _web_price_cache_date
+    today = date.today().isoformat()
+    if _web_price_cache_date != today:
+        _web_price_cache = {}
+        _web_price_cache_date = today
+    return _web_price_cache.get(_web_cache_key(item_name))
+
+
 def save_web_prices_bulk(records: list[dict]):
     """Save web-searched prices. Only deletes previous web-searched rows, keeps PriceCatcher data."""
+    global _web_price_cache, _web_price_cache_date
     today = date.today().isoformat()
+    _web_price_cache_date = today
+    for r in records:
+        key = _web_cache_key(r.get('item_name', ''))
+        if key:
+            _web_price_cache[key] = today
     _db(lambda: sb.table('market_prices')
         .delete()
         .eq('fetched_date', today)
@@ -213,18 +241,6 @@ def save_web_prices_bulk(records: list[dict]):
         for i in range(0, len(rows), chunk_size):
             chunk = rows[i:i + chunk_size]
             _db(lambda c=chunk: sb.table('market_prices').insert(c).execute())
-
-
-def get_web_price_date(item_name: str) -> str | None:
-    """Returns the fetched_date of the latest web-searched price for an item, or None."""
-    rows = _db(lambda: sb.table('market_prices')
-        .select('fetched_date')
-        .eq('premise_type', 'Web Search')
-        .ilike('item_name', f'%{item_name[:8]}%')
-        .order('fetched_date', desc=True)
-        .limit(1)
-        .execute().data)
-    return rows[0]['fetched_date'] if rows else None
 
 
 # ── Orders ────────────────────────────────────────────────────────────────────

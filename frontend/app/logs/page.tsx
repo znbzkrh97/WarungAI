@@ -32,12 +32,12 @@ export default function LogsPage() {
 
   return (
     <main className="min-h-screen bg-gray-50">
-      <div className="bg-green-800 text-white px-6 py-4">
+      <div className="bg-slate-900 text-white px-6 py-4">
         <div className="max-w-4xl mx-auto flex items-center gap-4">
-          <Link href="/" className="text-green-200 hover:text-white text-2xl">←</Link>
+          <Link href="/" className="text-slate-400 hover:text-white text-2xl">←</Link>
           <div>
             <h1 className="text-xl font-bold">📋 {t.logs_title}</h1>
-            <p className="text-green-200 text-sm">{t.logs_subtitle}</p>
+            <p className="text-slate-400 text-sm">{t.logs_subtitle}</p>
           </div>
         </div>
       </div>

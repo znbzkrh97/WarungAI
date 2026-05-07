@@ -39,12 +39,12 @@ export default function SettingsPage() {
 
   return (
     <main className="min-h-screen bg-gray-50">
-      <div className="bg-green-800 text-white px-6 py-4">
+      <div className="bg-slate-900 text-white px-6 py-4">
         <div className="max-w-lg mx-auto flex items-center gap-4">
-          <Link href="/" className="text-green-200 hover:text-white text-2xl">←</Link>
+          <Link href="/" className="text-slate-400 hover:text-white text-2xl">←</Link>
           <div>
             <h1 className="text-xl font-bold">⚙️ {t.set_title}</h1>
-            <p className="text-green-200 text-sm">{t.set_subtitle}</p>
+            <p className="text-slate-400 text-sm">{t.set_subtitle}</p>
           </div>
         </div>
       </div>

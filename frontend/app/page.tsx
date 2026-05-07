@@ -225,8 +225,8 @@ export default function Dashboard() {
         {/* Page header */}
         <div className="flex items-start justify-between flex-wrap gap-3">
           <div>
-            <h1 className="text-2xl text-gray-900">Dashboard</h1>
-            <p className="text-sm text-gray-500 mt-0.5">{t.greeting}, {ownerName}!</p>
+            <h1 className="text-2xl text-gray-900">{t.dash_title}</h1>
+            <p className="text-sm text-gray-500 mt-0.5">{t.greeting}, <span className="bg-gradient-to-r from-violet-600 to-cyan-500 bg-clip-text text-transparent font-semibold">{ownerName}</span>!</p>
           </div>
 
           {/* Actions */}
@@ -307,27 +307,46 @@ export default function Dashboard() {
         </div>
 
         {/* Multi-agent architecture */}
-        <div className="bg-white rounded-xl border border-gray-200 p-4">
-          <p className="text-xs text-gray-500 mb-3">🧠 Multi-Agent Architecture</p>
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            {ARCH_NODES.map((node, i) => (
-              <div key={node.id} className="flex items-center gap-1">
-                <div className={`flex flex-col items-center px-3 py-2 rounded-lg border transition-all duration-300 ${
-                  isNodeActive(node.id)
-                    ? 'bg-blue-600 border-blue-600 text-white shadow-md scale-105'
-                    : 'bg-gray-50 border-gray-200 text-gray-500'
-                }`}>
-                  <span className="text-lg">{node.icon}</span>
-                  <span className="text-xs mt-0.5 whitespace-nowrap">{node.label}</span>
-                  {isNodeActive(node.id) && (
-                    <span className="text-[10px] mt-0.5 animate-pulse text-blue-100">● active</span>
+        <div className="bg-slate-900 rounded-xl border border-slate-700/60 p-5">
+          <p className="text-xs text-slate-400 mb-5 flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-violet-400 inline-block" />
+            Multi-Agent Architecture
+          </p>
+          <div className="flex items-center">
+            {ARCH_NODES.map((node, i) => {
+              const active = isNodeActive(node.id)
+              const lineActive = active || (i + 1 < ARCH_NODES.length && isNodeActive(ARCH_NODES[i + 1].id))
+              return (
+                <div key={node.id} className="flex items-center flex-1 last:flex-none">
+                  {/* Node — fixed size so all boxes are identical */}
+                  <div className={`flex flex-col items-center justify-center rounded-xl border transition-all duration-500 ${
+                    active
+                      ? 'bg-violet-600 border-violet-400 text-white shadow-[0_0_18px_rgba(139,92,246,0.55)]'
+                      : 'bg-slate-800 border-slate-700 text-slate-400'
+                  }`} style={{ width: 88, height: 80, flexShrink: 0 }}>
+                    <span className="text-2xl leading-none">{node.icon}</span>
+                    <span className="text-[11px] font-semibold mt-1.5 whitespace-nowrap">{node.label}</span>
+                    <span className={`flex items-center gap-1 text-[9px] mt-1 transition-opacity duration-300 ${active ? 'opacity-100 text-violet-200' : 'opacity-0'}`}>
+                      <span className="relative flex h-1.5 w-1.5">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-violet-300 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-violet-200" />
+                      </span>
+                      active
+                    </span>
+                  </div>
+
+                  {/* Connector — only between nodes, stretches to fill gap */}
+                  {i < ARCH_NODES.length - 1 && (
+                    <div className="flex-1 flex items-center px-2" style={{ minWidth: 20 }}>
+                      <div className={`flex-1 h-px transition-colors duration-500 ${lineActive ? 'bg-violet-500' : 'bg-slate-600'}`} />
+                      <svg width="10" height="14" viewBox="0 0 10 14" fill="none" style={{ flexShrink: 0 }}>
+                        <path d="M2 2 L8 7 L2 12" stroke={lineActive ? '#a78bfa' : '#475569'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </div>
                   )}
                 </div>
-                {i < ARCH_NODES.length - 1 && (
-                  <span className="text-gray-300 text-lg">→</span>
-                )}
-              </div>
-            ))}
+              )
+            })}
           </div>
         </div>
 
@@ -379,10 +398,10 @@ export default function Dashboard() {
                 {/* Filter pills */}
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {([
-                    { key: 'all',      label: 'Semua',    count: products.length,                                                                                        activeClass: 'bg-blue-600 text-white' },
-                    { key: 'critical', label: 'Kritikal', count: products.filter(p => p.current_stock === 0 || p.current_stock <= reorderAt(p) * 0.5).length,           activeClass: 'bg-red-600 text-white' },
-                    { key: 'low',      label: 'Rendah',   count: products.filter(p => p.current_stock > reorderAt(p) * 0.5 && p.current_stock <= reorderAt(p)).length,  activeClass: 'bg-yellow-500 text-white' },
-                    { key: 'ok',       label: 'OK',       count: products.filter(p => p.current_stock > reorderAt(p)).length,                                           activeClass: 'bg-green-600 text-white' },
+                    { key: 'all',      label: t.dash_filter_all,      count: products.length,                                                                                        activeClass: 'bg-blue-600 text-white' },
+                    { key: 'critical', label: t.dash_filter_critical, count: products.filter(p => p.current_stock === 0 || p.current_stock <= reorderAt(p) * 0.5).length,           activeClass: 'bg-red-600 text-white' },
+                    { key: 'low',      label: t.dash_filter_low,      count: products.filter(p => p.current_stock > reorderAt(p) * 0.5 && p.current_stock <= reorderAt(p)).length,  activeClass: 'bg-yellow-500 text-white' },
+                    { key: 'ok',       label: t.dash_filter_ok,       count: products.filter(p => p.current_stock > reorderAt(p)).length,                                           activeClass: 'bg-green-600 text-white' },
                   ] as const).map(f => (
                     <button
                       key={f.key}
@@ -396,7 +415,7 @@ export default function Dashboard() {
               </div>
               <div className="overflow-x-auto">
                 <div className="grid text-xs text-gray-400 border-b border-gray-100 px-4 py-2.5 bg-gray-50" style={{ gridTemplateColumns: '2fr 1fr 1fr 1.5fr 1.5fr' }}>
-                  <span>PRODUK</span><span>STOK</span><span>STATUS</span><span>AI RAMALAN</span><span>HARGA TERBAIK</span>
+                  <span>{t.dash_col_product}</span><span>{t.dash_col_stock}</span><span>{t.dash_col_status}</span><span>{t.dash_col_ai}</span><span>{t.dash_col_price}</span>
                 </div>
                 <div className="divide-y divide-gray-100">
                   {products.length === 0 && (
@@ -435,7 +454,7 @@ export default function Dashboard() {
                             <span className={`text-sm ${p.current_stock <= reorderAt(p) ? 'text-red-600' : 'text-gray-700'}`}>
                               {p.current_stock} {p.unit}
                             </span>
-                            <p className="text-xs text-gray-400">had: {reorderAt(p)}</p>
+                            <p className="text-xs text-gray-400">{t.dash_limit}: {reorderAt(p)}</p>
                           </div>
                           <div>{stockBadge(p)}</div>
                           <div>
@@ -457,10 +476,10 @@ export default function Dashboard() {
                                   <p className="text-sm text-green-600 tabular-nums">RM {best.price.toFixed(2)}</p>
                                   <p className="text-xs text-gray-500 truncate">{best.premise_name}</p>
                                   <p className="text-[11px] text-gray-400 truncate">{best.district}</p>
-                                  {extraCount > 0 && <p className="text-[11px] text-blue-500">+{extraCount} lain</p>}
+                                  {extraCount > 0 && <p className="text-[11px] text-blue-500">+{extraCount} {t.dash_other}</p>}
                                 </div>
                               ) : (
-                                <span className="text-xs text-gray-300">Tiada data</span>
+                                <span className="text-xs text-gray-300">{t.dash_no_data_price}</span>
                               )
                             ) : (
                               <span className="text-xs text-gray-300">—</span>
