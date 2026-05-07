@@ -1,6 +1,8 @@
 import json
+import re
 import httpx
 import os
+import anthropic
 from database import (
     get_all_products,
     get_sales_last_n_days,
@@ -17,6 +19,7 @@ def check_stock_levels() -> dict:
             low_stock.append({
                 'id': p['id'],
                 'name': p['name'],
+                'sku': p.get('sku', ''),
                 'current_stock': p['current_stock'],
                 'reorder_point': p['reorder_point'],
                 'reorder_qty': p['reorder_qty'],
@@ -80,6 +83,44 @@ def calculate_cashflow_risk(estimated_order_total: float) -> dict:
         'risk_level': risk_level,
         'remaining_after_order': round(cash - estimated_order_total, 2),
     }
+
+
+def search_market_price(product_name: str) -> dict:
+    """Ask Claude AI to research the current Malaysian retail price for a product."""
+    prompt = (
+        f"What is the current retail price of '{product_name}' in Malaysian supermarkets?\n"
+        "Reply with ONLY a JSON object, no explanation, no markdown:\n"
+        '{"price": 8.50, "store": "99 Speedmart", "district": "Malaysia"}\n'
+        f"Replace the example values with the real price for '{product_name}'. "
+        "Price in Malaysian Ringgit as a plain number."
+    )
+    try:
+        response = anthropic.Anthropic(api_key=os.getenv('ANTHROPIC_API_KEY')).messages.create(
+            model='claude-haiku-4-5-20251001',
+            max_tokens=150,
+            messages=[{'role': 'user', 'content': prompt}],
+        )
+        text = response.content[0].text.strip()
+        # Try direct parse first, then extract JSON from surrounding text
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            match = re.search(r'\{.*?\}', text, re.DOTALL)
+            if not match:
+                return {'found': False}
+            data = json.loads(match.group())
+        price = float(data.get('price', 0))
+        if price <= 0:
+            return {'found': False}
+        return {
+            'found': True,
+            'price': round(price, 2),
+            'store': data.get('store', 'Supermarket Malaysia'),
+            'district': data.get('district', 'Malaysia'),
+            'source': 'ai_research',
+        }
+    except Exception:
+        return {'found': False}
 
 
 def send_telegram_alert(message: str, chat_id: str | None = None) -> dict:

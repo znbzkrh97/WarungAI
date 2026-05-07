@@ -17,11 +17,19 @@ interface Product {
   reorder_threshold?: number
   reorder_qty?: number
   unit: string
+  unit_cost?: number
   selling_price: number
   ai_assessment?: string | null
   ai_urgency?: string | null
   ai_days_left?: number | null
   ai_recommended_action?: string | null
+}
+
+interface MarketPrice {
+  item_name: string
+  premise_name: string
+  district: string
+  price: number
 }
 
 type Tab = 'stock' | 'ai' | 'prices'
@@ -48,6 +56,7 @@ function StockBadge({ p }: { p: Product }) {
 export default function InventoryPage() {
   const [tab, setTab] = useState<Tab>('stock')
   const [products, setProducts] = useState<Product[]>([])
+  const [marketPrices, setMarketPrices] = useState<MarketPrice[]>([])
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(false)
   const [lastUpdated, setLastUpdated] = useState('–')
@@ -55,12 +64,30 @@ export default function InventoryPage() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await axios.get(`${API}/api/inventory`)
-      setProducts(res.data)
+      const [invRes, mktRes] = await Promise.all([
+        axios.get(`${API}/api/inventory`),
+        axios.get(`${API}/api/market-prices`).catch(() => ({ data: [] })),
+      ])
+      setProducts(invRes.data)
+      setMarketPrices(mktRes.data)
       setLastUpdated(new Date().toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' }))
     } catch {}
     setLoading(false)
   }, [])
+
+  function getBestMarketPrice(product: Product): { price: number; premise: string; extraCount: number } | null {
+    if (product.current_stock > reorderAt(product)) return null
+    const keywords = product.name.toLowerCase().split(/\s+/).filter(w => w.length > 2)
+    if (keywords.length === 0) return null
+    const matches = marketPrices.filter(mp =>
+      keywords.some(kw => mp.item_name.toLowerCase().includes(kw))
+    )
+    if (matches.length === 0) return null
+    const sorted = [...matches].sort((a, b) => a.price - b.price)
+    const lowest = sorted[0].price
+    const atLowest = sorted.filter(m => m.price === lowest)
+    return { price: lowest, premise: sorted[0].premise_name, extraCount: atLowest.length - 1 }
+  }
 
   useEffect(() => { load() }, [load])
 
@@ -133,8 +160,8 @@ export default function InventoryPage() {
 
             {/* Stock Table */}
             <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-              <div className="grid text-xs text-gray-500 border-b border-gray-100 px-5 py-3 bg-gray-50" style={{ gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1.5fr' }}>
-                <span>PRODUK</span><span>KATEGORI</span><span>STOK</span><span>HAD PESAN</span><span>HARGA (RM)</span><span>STATUS / AI</span>
+              <div className="grid text-xs text-gray-500 border-b border-gray-100 px-5 py-3 bg-gray-50" style={{ gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1.2fr 1.5fr' }}>
+                <span>PRODUK</span><span>KATEGORI</span><span>STOK</span><span>HAD PESAN</span><span>HARGA (RM)</span><span>HARGA PASARAN</span><span>STATUS / AI</span>
               </div>
               <div className="divide-y divide-gray-100">
                 {filtered.length === 0 && (
@@ -142,29 +169,50 @@ export default function InventoryPage() {
                     {search ? 'Tiada barang dijumpai.' : 'Tiada data — jalankan AI untuk analisis.'}
                   </div>
                 )}
-                {filtered.map((p) => (
-                  <div key={p.id} className={`grid items-center px-5 py-3.5 hover:bg-gray-50 transition-colors ${p.current_stock === 0 ? 'bg-red-50/40' : p.current_stock <= reorderAt(p) ? 'bg-yellow-50/40' : ''}`} style={{ gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1.5fr' }}>
-                    <div>
-                      <p className="text-sm text-gray-900">{p.name}</p>
-                      <p className="text-xs text-gray-400">{p.sku}</p>
+                {filtered.map((p) => {
+                  const bestPrice = getBestMarketPrice(p)
+                  const needsRestock = p.current_stock <= reorderAt(p)
+                  return (
+                    <div key={p.id} className={`grid items-center px-5 py-3.5 hover:bg-gray-50 transition-colors ${p.current_stock === 0 ? 'bg-red-50/40' : needsRestock ? 'bg-yellow-50/40' : ''}`} style={{ gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1.2fr 1.5fr' }}>
+                      <div>
+                        <p className="text-sm text-gray-900">{p.name}</p>
+                        <p className="text-xs text-gray-400">{p.sku}</p>
+                      </div>
+                      <p className="text-xs text-gray-600">{p.category}</p>
+                      <p className={`text-sm ${needsRestock ? 'text-red-600' : 'text-gray-700'}`}>
+                        {p.current_stock} {p.unit}
+                      </p>
+                      <p className="text-xs text-gray-500">{reorderAt(p)} {p.unit}</p>
+                      <p className="text-sm text-gray-700">RM {p.selling_price?.toFixed(2)}</p>
+                      <div>
+                        {needsRestock ? (
+                          bestPrice ? (
+                            <div>
+                              <p className="text-sm text-green-600 tabular-nums">RM {bestPrice.price.toFixed(2)}</p>
+                              <p className="text-[11px] text-gray-400 truncate">{bestPrice.premise}</p>
+                              {bestPrice.extraCount > 0 && (
+                                <p className="text-[11px] text-blue-500">+{bestPrice.extraCount} tempat lain</p>
+                              )}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-gray-300">Tiada data</p>
+                          )
+                        ) : (
+                          <p className="text-xs text-gray-300">—</p>
+                        )}
+                      </div>
+                      <div className="space-y-1">
+                        <StockBadge p={p} />
+                        {p.ai_recommended_action && (
+                          <p className="text-xs text-gray-500 truncate">{p.ai_recommended_action}</p>
+                        )}
+                        {!p.ai_recommended_action && needsRestock && (
+                          <p className="text-xs text-orange-600">Order {p.reorder_qty ?? 10} {p.unit}</p>
+                        )}
+                      </div>
                     </div>
-                    <p className="text-xs text-gray-600">{p.category}</p>
-                    <p className={`text-sm ${p.current_stock <= reorderAt(p) ? 'text-red-600' : 'text-gray-700'}`}>
-                      {p.current_stock} {p.unit}
-                    </p>
-                    <p className="text-xs text-gray-500">{reorderAt(p)} {p.unit}</p>
-                    <p className="text-sm text-gray-700">RM {p.selling_price?.toFixed(2)}</p>
-                    <div className="space-y-1">
-                      <StockBadge p={p} />
-                      {p.ai_recommended_action && (
-                        <p className="text-xs text-gray-500 truncate">{p.ai_recommended_action}</p>
-                      )}
-                      {!p.ai_recommended_action && p.current_stock <= reorderAt(p) && (
-                        <p className="text-xs text-orange-600">Order {p.reorder_qty ?? 10} {p.unit}</p>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </div>
           </div>

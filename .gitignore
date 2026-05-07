@@ -43,3 +43,9 @@ npm-debug.log*
 # PriceCatcher data downloads (large CSVs)
 backend/pricecatcher_data/
 *.csv
+
+# Claude Code internal data
+.claude/
+
+# Price cache
+backend/.pricecache/

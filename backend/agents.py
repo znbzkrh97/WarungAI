@@ -25,9 +25,13 @@ from tools import (
     compare_supplier_prices,
     calculate_cashflow_risk,
     send_telegram_alert,
+    search_market_price,
 )
-from pricecatcher import get_cheapest_per_sku, SKU_TO_ITEM_CODE
-from database import log_agent_decision, save_agent_insights, save_market_prices_bulk
+from pricecatcher import get_cheapest_per_sku, get_price_summary, SKU_TO_ITEM_CODE
+from database import (
+    log_agent_decision, save_agent_insights,
+    save_market_prices_bulk, save_web_prices_bulk, get_web_price_date,
+)
 
 # ── Event store ──────────────────────────────────────────────────────────────
 
@@ -184,8 +188,11 @@ class PriceAgent:
              'Fetching live prices from data.gov.my / PriceCatcher...')
 
         market_cheapest: dict[str, dict] = {}
+        top_stores_by_sku: dict[str, list] = {}
         try:
             market_cheapest = get_cheapest_per_sku()
+            summary = get_price_summary()
+            top_stores_by_sku = {s['sku']: s['stores'][:3] for s in summary}
             emit(run_id, self.NAME, self.ICON, 'result',
                  f'Retrieved market prices for {len(market_cheapest)} products in Penang.')
         except Exception as e:
@@ -193,6 +200,8 @@ class PriceAgent:
                  f'PriceCatcher unavailable ({e}). Using supplier prices only.')
 
         price_reports = []
+        web_searched_prices = []
+
         for item in items:
             sku = item.get('sku', '')
             supplier_data = compare_supplier_prices(item['id'])
@@ -201,6 +210,41 @@ class PriceAgent:
             reorder_qty = item.get('reorder_qty', 1)
 
             market = market_cheapest.get(sku)
+
+            # If PriceCatcher has no data, check cache then web search — critical items only
+            if not market and item.get('urgency') == 'critical':
+                today_str = date.today().isoformat()
+                cached_date = get_web_price_date(item['name'])
+
+                if cached_date == today_str:
+                    # Already have a fresh web price from today — skip search
+                    emit(run_id, self.NAME, '✅', 'result',
+                         f'{item["name"]}: Using today\'s cached web price.')
+                else:
+                    # Price is stale or missing — trigger web search
+                    emit(run_id, self.NAME, '🔍', 'thinking',
+                         f'{item["name"]}: Price outdated or missing. Searching web...')
+                    web_result = search_market_price(item['name'])
+                    if web_result.get('found'):
+                        market = {
+                            'price': web_result['price'],
+                            'premise_name': web_result['store'],
+                            'district': web_result['district'],
+                            'address': web_result['district'],
+                        }
+                        web_searched_prices.append({
+                            'item_name': item['name'].upper(),
+                            'premise_name': web_result['store'],
+                            'district': web_result['district'],
+                            'price': web_result['price'],
+                        })
+                        emit(run_id, self.NAME, '🌐', 'insight',
+                             f'{item["name"]}: Web found RM{web_result["price"]:.2f} '
+                             f'at {web_result["store"]} ({web_result["district"]}) — saved.')
+                    else:
+                        emit(run_id, self.NAME, '⚠️', 'warning',
+                             f'{item["name"]}: Web search found no price data.')
+
             buy_from_market = False
             saving_per_unit = 0.0
             saving_per_order = 0.0
@@ -221,6 +265,15 @@ class PriceAgent:
                     emit(run_id, self.NAME, '⚠️', 'warning',
                          f'{item["name"]}: No supplier price data found.')
 
+            # Top 3 stores: use PriceCatcher summary if available, else fall back to web result
+            top_stores = top_stores_by_sku.get(sku, [])
+            if not top_stores and market:
+                top_stores = [{
+                    'premise_name': market['premise_name'],
+                    'district': market.get('district', 'Malaysia'),
+                    'price': market['price'],
+                }]
+
             price_reports.append({
                 'product_id': item['id'],
                 'product_name': item['name'],
@@ -232,11 +285,21 @@ class PriceAgent:
                 'market_store': market['premise_name'] if market else None,
                 'market_address': market.get('address') if market else None,
                 'market_district': market.get('district') if market else None,
+                'top_stores': top_stores,
                 'buy_from_market': buy_from_market,
                 'saving_per_unit': saving_per_unit,
                 'saving_per_order': saving_per_order,
                 'effective_price': market['price'] if buy_from_market else supplier_price,
             })
+
+        # Save web-searched prices to DB (without wiping PriceCatcher data)
+        if web_searched_prices:
+            try:
+                save_web_prices_bulk(web_searched_prices)
+                emit(run_id, self.NAME, '💾', 'result',
+                     f'Saved {len(web_searched_prices)} web-searched prices to database.')
+            except Exception as e:
+                emit(run_id, self.NAME, '⚠️', 'warning', f'Could not save web prices: {e}')
 
         return {'price_reports': price_reports}
 
@@ -325,51 +388,119 @@ class OrchestratorAgent:
 
 
 class TelegramAgent:
-    """Uses Claude to compose a friendly alert and sends it via Telegram."""
+    """Uses Claude to compose a card-style alert and sends it via Telegram."""
 
     NAME = 'Telegram Agent'
     ICON = '📱'
 
     def run(self, run_id: str, decision: str, finance: dict,
-            owner_name: str, language: str) -> dict:
+            owner_name: str, language: str,
+            stock_insights: list[dict] | None = None,
+            price_reports: list[dict] | None = None) -> dict:
         lang_instruction = LANGUAGE_INSTRUCTIONS.get(language, LANGUAGE_INSTRUCTIONS['ms'])
         emit(run_id, self.NAME, self.ICON, 'thinking',
              f'Composing alert in {language.upper()} for {owner_name}...')
 
+        now = datetime.now()
+        day_ms  = ['Isnin','Selasa','Rabu','Khamis','Jumaat','Sabtu','Ahad']
+        day_en  = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
+        day_name = day_ms[now.weekday()] if language == 'ms' else day_en[now.weekday()]
+        date_str = f"{day_name}, {now.strftime('%d %B %Y')} | {now.strftime('%I:%M %p')}"
+
+        price_by_id = {r['product_id']: r for r in (price_reports or [])}
+        critical = [i for i in (stock_insights or []) if i.get('urgency') == 'critical']
+        low      = [i for i in (stock_insights or []) if i.get('urgency') == 'low']
+
+        # Build per-item structured data including top stores
+        def _item_data(item: dict) -> dict:
+            pr = price_by_id.get(item['id'], {})
+            top_stores = pr.get('top_stores') or []
+            if not top_stores and pr.get('market_store'):
+                top_stores = [{
+                    'premise_name': pr['market_store'],
+                    'district': pr.get('market_district', 'Malaysia'),
+                    'price': pr.get('market_price'),
+                }]
+            order_cost = round((pr.get('effective_price') or 0) * item.get('reorder_qty', 0), 2)
+            return {
+                'name': item['name'],
+                'unit': item.get('unit', 'unit'),
+                'current_stock': item['current_stock'],
+                'avg_daily_sales': item.get('avg_daily_sales', 0),
+                'days_left': item.get('days_left', 0),
+                'assessment': item.get('assessment', ''),
+                'reorder_qty': item.get('reorder_qty', 0),
+                'order_cost': order_cost,
+                'top_stores': top_stores[:3],
+                'supplier_name': pr.get('supplier_name', ''),
+                'supplier_price': pr.get('supplier_price'),
+                'saving_per_order': pr.get('saving_per_order', 0),
+            }
+
+        context = json.dumps({
+            'owner': owner_name,
+            'date': date_str,
+            'critical_items': [_item_data(i) for i in critical],
+            'low_stock_items': [_item_data(i) for i in low],
+            'finance': finance,
+            'ai_recommendation': decision,
+        }, indent=2, default=str)
+
         response = _claude(
             model='claude-sonnet-4-6',
-            max_tokens=1200,
+            max_tokens=2500,
             system=(
-                f"You are the Telegram Agent for Warung AI. "
-                f"Compose a detailed AI report for {owner_name}. "
-                f"Language rule: {lang_instruction} "
-                "Use HTML formatting: <b>bold</b> for headers, plain text for body. "
-                "Structure the message EXACTLY like this:\n"
+                f"You are the Telegram Agent for Warung AI. Compose a Telegram HTML alert for {owner_name}.\n"
+                f"Language rule: {lang_instruction}\n\n"
+                "Use <b>bold</b> for headers. Use Unicode box-drawing characters to make each critical "
+                "item look like a card. Use EXACTLY this card template for every critical item:\n\n"
+                "┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓\n"
+                "┃ 🔴 N. NAMA PRODUK            ┃\n"
+                "┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┫\n"
+                "┃ Stok: X unit  🚨 [status]   ┃\n"
+                "┃ Jualan: X.X unit/hari        ┃\n"
+                "┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┫\n"
+                "┃ 🏪 HARGA PASARAN BERDEKATAN  ┃\n"
+                "┃ 1. Nama Kedai     RM X.XX    ┃\n"
+                "┃ 2. Nama Kedai     RM X.XX    ┃\n"
+                "┃ 3. Nama Kedai     RM X.XX    ┃\n"
+                "┣━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┫\n"
+                "┃ 📦 Order: X unit             ┃\n"
+                "┃ 💰 Anggaran kos: RM XX.XX    ┃\n"
+                "┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛\n\n"
+                "If top_stores has fewer than 3 entries, show only what is available. "
+                "If top_stores is empty, write '┃ Harga pasaran tiada data        ┃'.\n\n"
+                "FULL MESSAGE STRUCTURE — follow this order exactly:\n\n"
                 "🏪 <b>WARUNG AI — LAPORAN PINTAR</b>\n"
-                f"Kedai {owner_name} | [current day & time]\n"
+                f"Kedai {owner_name} | [date from context]\n"
                 "━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                 "🧠 <b>ANALISIS AI</b>\n"
-                "[brief: how many products analysed, time taken]\n\n"
+                "[2 sentences: how many products scanned, what data was used]\n\n"
                 "━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                 "🔴 <b>KRITIKAL — Kena Order SEKARANG</b>\n"
                 "━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                "[for each critical item: name, current stock, daily sales rate, "
-                "days until stockout, cheapest supplier + price, market price comparison, savings, recommended order qty + cost]\n\n"
+                "[one card per critical item]\n\n"
+                "[if low_stock_items is not empty:]\n"
                 "━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                 "🟡 <b>STOK RENDAH — Order Minggu Ini</b>\n"
                 "━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                "[for each low stock item: name, days left, recommended order]\n\n"
+                "[brief list: • Product — X hari lagi — order Y unit]\n\n"
                 "━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                "🧠 <b>KEPUTUSAN KEWANGAN AI</b>\n"
+                "💰 <b>RINGKASAN KEWANGAN</b>\n"
                 "━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                "[cash on hand, total order cost, risk level, smart recommendation on what to order first]\n\n"
+                "Baki tunai: RM [cash_on_hand]\n"
+                "Jumlah restock: RM [total_cost]\n"
+                "Baki selepas order: RM [remaining]\n"
+                "[1–2 sentences: smart advice based on cashflow — what to prioritise if tight]\n\n"
                 "━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                 "📊 <b>RINGKASAN AI</b>\n"
                 "━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                "[summary: total products, critical count, low count, safe count, total savings vs market]\n\n"
-                "End with: <i>🤖 Warung AI | Dikuasakan oleh Claude AI</i>"
+                "• Produk dianalisis: [total]\n"
+                "• Kritikal: [n] | Rendah: [n] | Selamat: [n]\n"
+                "• Penjimatan vs harga pasaran: RM [total savings]\n\n"
+                "<i>🤖 Warung AI | Dikuasakan oleh Claude AI</i>"
             ),
-            messages=[{'role': 'user', 'content': decision}],
+            messages=[{'role': 'user', 'content': f'Data inventori:\n{context}'}],
         )
 
         message = response.content[0].text
@@ -443,7 +574,11 @@ def run_multi_agent(run_id: str, owner_name: str = 'Puan Azizah',
         # ── Stage 6: Telegram Agent sends alert ──────────────────────────
         emit(run_id, 'Orchestrator', '🤖', 'thinking',
              'Delegating to Telegram Agent...')
-        TelegramAgent().run(run_id, decision, finance_report, owner_name, language)
+        TelegramAgent().run(
+            run_id, decision, finance_report, owner_name, language,
+            stock_insights=stock_report['insights'],
+            price_reports=price_report['price_reports'],
+        )
 
         flagged = len(stock_report['insights'])
         total_savings = sum(r['saving_per_order'] for r in price_report['price_reports'])

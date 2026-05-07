@@ -27,58 +27,80 @@ products = [
 ]
 
 print('Inserting products...')
-sb.table('products').insert(products).execute()
+sb.table('products').upsert(products, on_conflict='sku').execute()
 
 suppliers = [
     {'name': 'Syarikat Jaya Distributor', 'contact': '+60123456789'},
     {'name': 'KL Fresh Wholesale',        'contact': '+60198765432'},
 ]
 
-print('Inserting suppliers...')
-sb.table('suppliers').insert(suppliers).execute()
+existing_suppliers = sb.table('suppliers').select('id').execute().data
+if not existing_suppliers:
+    print('Inserting suppliers...')
+    sb.table('suppliers').insert(suppliers).execute()
+else:
+    print('Suppliers already exist, skipping...')
 
 prods = sb.table('products').select('id,unit_cost').execute().data
 supps = sb.table('suppliers').select('id').execute().data
 
-prices = []
-for p in prods:
-    for s in supps:
-        prices.append({
-            'supplier_id': s['id'],
-            'product_id':  p['id'],
-            'price':       round(p['unit_cost'] * random.uniform(0.92, 1.08), 2),
-            'min_order':   random.choice([6, 12, 24]),
-        })
-
-print('Inserting supplier prices...')
-sb.table('supplier_prices').insert(prices).execute()
-
-today = datetime.date.today()
-sales = []
-for day in range(30):
-    sale_date = (today - datetime.timedelta(days=day)).isoformat()
+existing_prices = sb.table('supplier_prices').select('id').execute().data
+if not existing_prices:
+    prices = []
     for p in prods:
-        qty = random.randint(1, 8)
-        sales.append({
-            'product_id': p['id'],
-            'qty_sold':   qty,
-            'revenue':    round(qty * 1.4 * p['unit_cost'], 2),
-            'sale_date':  sale_date,
-        })
+        for s in supps:
+            prices.append({
+                'supplier_id': s['id'],
+                'product_id':  p['id'],
+                'price':       round(p['unit_cost'] * random.uniform(0.92, 1.08), 2),
+                'min_order':   random.choice([6, 12, 24]),
+            })
+    print('Inserting supplier prices...')
+    sb.table('supplier_prices').insert(prices).execute()
+else:
+    print('Supplier prices already exist, skipping...')
 
-print('Inserting 30 days of sales history...')
-sb.table('sales').insert(sales).execute()
+existing_sales = sb.table('sales').select('id').limit(1).execute().data
+if not existing_sales:
+    today = datetime.date.today()
+    sales = []
+    for day in range(30):
+        sale_date = (today - datetime.timedelta(days=day)).isoformat()
+        for p in prods:
+            qty = random.randint(1, 8)
+            sales.append({
+                'product_id': p['id'],
+                'qty_sold':   qty,
+                'revenue':    round(qty * 1.4 * p['unit_cost'], 2),
+                'sale_date':  sale_date,
+            })
+    print('Inserting 30 days of sales history...')
+    sb.table('sales').insert(sales).execute()
+else:
+    print('Sales data already exists, skipping...')
 
-sb.table('cashflow').insert([{
-    'cash_on_hand':    450.00,
-    'monthly_revenue': 8200.00,
-    'monthly_costs':   6800.00,
-}]).execute()
+existing_cashflow = sb.table('cashflow').select('id').limit(1).execute().data
+if not existing_cashflow:
+    sb.table('cashflow').insert([{
+        'cash_on_hand':    450.00,
+        'monthly_revenue': 8200.00,
+        'monthly_costs':   6800.00,
+    }]).execute()
+    print('Inserted cashflow data.')
+else:
+    print('Cashflow data already exists, skipping...')
 
-# Default settings
-sb.table('settings').insert([
+existing_settings = sb.table('settings').select('key').execute().data
+existing_keys = [s['key'] for s in existing_settings]
+new_settings = [
     {'key': 'owner_name', 'value': 'Puan Azizah'},
     {'key': 'language',   'value': 'ms'},
-]).execute()
+]
+to_insert = [s for s in new_settings if s['key'] not in existing_keys]
+if to_insert:
+    sb.table('settings').insert(to_insert).execute()
+    print('Inserted settings.')
+else:
+    print('Settings already exist, skipping...')
 
-print('✅ Seed complete! Your database is ready.')
+print('Seed complete! Your database is ready.')
