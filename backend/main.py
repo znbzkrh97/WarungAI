@@ -21,6 +21,7 @@ from database import (
     get_market_prices_today,
     get_pending_orders,
     confirm_order_received,
+    get_cashflow,
     sb,
 )
 
@@ -168,12 +169,12 @@ def debug_market_prices():
 
 @app.post('/api/market-prices/fetch')
 def fetch_market_prices():
-    """Download today's PriceCatcher data. Saves to DB if available, always returns records."""
+    """Download today's PriceCatcher data + web search for uncovered products. Saves to DB."""
     from datetime import date as _date
     try:
         from pricecatcher import (
             fetch_today, _get_or_download_monthly, _load_premise_lookup,
-            _load_item_lookup, ALL_ITEM_CODES, CACHE_DIR
+            _load_item_lookup, ALL_ITEM_CODES, CACHE_DIR, SKU_TO_ITEM_CODE
         )
         import csv as _csv
 
@@ -181,7 +182,6 @@ def fetch_market_prices():
         monthly = _get_or_download_monthly(today)
         csv_path = str(monthly) if monthly else None
 
-        # Count raw rows in CSV for diagnostics
         total_rows = penang_rows = item_rows = 0
         if monthly:
             premises = _load_premise_lookup()
@@ -211,9 +211,37 @@ def fetch_market_prices():
     except Exception:
         pass
 
+    # Web-search prices for products NOT covered by PriceCatcher
+    web_prices_added = 0
+    try:
+        from tools import search_market_price
+        from database import save_web_prices_bulk
+        from pricecatcher import SKU_TO_ITEM_CODE as _sku_map
+
+        products = get_all_products()
+        web_prices = []
+        for p in products:
+            if p.get('sku', '') in _sku_map:
+                continue  # already covered by PriceCatcher
+            result = search_market_price(p['name'])
+            if result.get('found'):
+                web_prices.append({
+                    'item_name': p['name'].upper(),
+                    'premise_name': result['store'],
+                    'district': result['district'],
+                    'price': result['price'],
+                })
+
+        if web_prices:
+            save_web_prices_bulk(web_prices)
+            web_prices_added = len(web_prices)
+    except Exception:
+        pass
+
     return {
         'ok': True,
         'count': len(records),
+        'web_prices_added': web_prices_added,
         'saved_to_db': saved_to_db,
         'csv_file': csv_path,
         'csv_total_rows': total_rows,
@@ -419,11 +447,19 @@ def cashflow():
                 'date': today.isoformat(),
             })
 
+    # Read actual cash on hand from the cashflow table
+    try:
+        cf = get_cashflow()
+        cash_on_hand = cf.get('cash_on_hand', 0)
+    except Exception:
+        cash_on_hand = 0
+
     return {
         'daily': days_data,
         'total_sales': round(total_sales, 2),
         'total_expenses': round(total_expenses, 2),
         'net_profit': net,
+        'cash_on_hand': cash_on_hand,
         'transactions': transactions,
     }
 

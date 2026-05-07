@@ -44,11 +44,12 @@ def get_supplier_prices(product_id: int):
 # ── Cashflow ──────────────────────────────────────────────────────────────────
 
 def get_cashflow():
-    return sb.table('cashflow') \
+    rows = sb.table('cashflow') \
         .select('*') \
         .order('recorded_at', desc=True) \
         .limit(1) \
-        .execute().data[0]
+        .execute().data
+    return rows[0] if rows else {'cash_on_hand': 0}
 
 
 # ── Settings ──────────────────────────────────────────────────────────────────
@@ -69,12 +70,16 @@ def update_setting(key: str, value: str):
 # ── Agent logs ────────────────────────────────────────────────────────────────
 
 def log_agent_decision(tool_called, input_data, output_data, decision):
-    sb.table('agent_logs').insert({
-        'tool_called': tool_called,
-        'input': input_data,
-        'output': output_data,
-        'decision': decision,
-    }).execute()
+    try:
+        import json as _json
+        sb.table('agent_logs').insert({
+            'tool_called': tool_called,
+            'input': _json.dumps(input_data, default=str) if isinstance(input_data, dict) else str(input_data),
+            'output': _json.dumps(output_data, default=str) if isinstance(output_data, dict) else str(output_data),
+            'decision': decision,
+        }).execute()
+    except Exception:
+        pass
 
 
 def get_recent_logs(limit=20):
@@ -140,6 +145,41 @@ def get_market_prices_today() -> list[dict]:
         .eq('fetched_date', today) \
         .order('price') \
         .execute().data
+
+
+def save_web_prices_bulk(records: list[dict]):
+    """Save web-searched prices. Only deletes previous web-searched rows, keeps PriceCatcher data."""
+    today = date.today().isoformat()
+    sb.table('market_prices') \
+        .delete() \
+        .eq('fetched_date', today) \
+        .eq('premise_type', 'Web Search') \
+        .execute()
+    if records:
+        rows = [{
+            'fetched_date': today,
+            'item_code': 0,
+            'item_name': r.get('item_name', '').upper(),
+            'premise_code': 0,
+            'premise_name': r.get('premise_name'),
+            'address': r.get('address', r.get('district', '')),
+            'premise_type': 'Web Search',
+            'district': r.get('district', 'Malaysia'),
+            'price': r['price'],
+        } for r in records]
+        sb.table('market_prices').insert(rows).execute()
+
+
+def get_web_price_date(item_name: str) -> str | None:
+    """Returns the fetched_date of the latest web-searched price for an item, or None."""
+    rows = sb.table('market_prices') \
+        .select('fetched_date') \
+        .eq('premise_type', 'Web Search') \
+        .ilike('item_name', f'%{item_name[:8]}%') \
+        .order('fetched_date', desc=True) \
+        .limit(1) \
+        .execute().data
+    return rows[0]['fetched_date'] if rows else None
 
 
 # ── Orders ────────────────────────────────────────────────────────────────────
