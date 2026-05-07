@@ -58,6 +58,13 @@ export default function InventoryPage() {
   const [loading, setLoading] = useState(false)
   const [lastUpdated, setLastUpdated] = useState('–')
 
+  const loadPrices = useCallback(async () => {
+    try {
+      const mktRes = await axios.get(`${API}/api/market-prices`).catch(() => ({ data: [] }))
+      setMarketPrices(mktRes.data)
+    } catch {}
+  }, [])
+
   const load = useCallback(async () => {
     setLoading(true)
     try {
@@ -87,6 +94,12 @@ export default function InventoryPage() {
   }
 
   useEffect(() => { load() }, [load])
+
+  // Re-fetch market prices every 30s so agent-searched prices appear without manual refresh
+  useEffect(() => {
+    const interval = setInterval(loadPrices, 30_000)
+    return () => clearInterval(interval)
+  }, [loadPrices])
 
   const filtered = search.trim()
     ? products.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()) || p.category?.toLowerCase().includes(search.toLowerCase()))

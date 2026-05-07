@@ -161,13 +161,32 @@ def save_market_prices_bulk(records: list[dict]):
 
 
 def get_market_prices_today() -> list[dict]:
+    """Return today's PriceCatcher data + most recent web-searched prices (up to 30 days back)."""
     today = date.today().isoformat()
-    return _db(lambda: sb.table('market_prices')
+    # Today's official PriceCatcher rows
+    pricecatcher = _db(lambda: sb.table('market_prices')
         .select('*')
         .eq('fetched_date', today)
+        .neq('premise_type', 'Web Search')
         .order('price')
         .limit(1000)
         .execute().data)
+    # Most recent web-searched prices regardless of date (prices don't change that fast)
+    web = _db(lambda: sb.table('market_prices')
+        .select('*')
+        .eq('premise_type', 'Web Search')
+        .order('fetched_date', desc=True)
+        .limit(500)
+        .execute().data)
+    # Deduplicate web prices: keep only the latest per item_name
+    seen: set[str] = set()
+    deduped_web = []
+    for r in web:
+        key = (r.get('item_name') or '').upper()
+        if key not in seen:
+            seen.add(key)
+            deduped_web.append(r)
+    return pricecatcher + deduped_web
 
 
 def save_web_prices_bulk(records: list[dict]):

@@ -38,6 +38,48 @@ app.add_middleware(
 
 _anthropic = anthropic.Anthropic(api_key=os.getenv('ANTHROPIC_API_KEY'))
 
+_last_web_price_refresh: str = ''  # YYYY-MM-DD — refresh web prices once per day
+
+
+@app.on_event('startup')
+async def _on_startup():
+    """Run web-price search for all uncovered products shortly after server starts."""
+    import asyncio
+    async def _delayed():
+        await asyncio.sleep(8)
+        _spawn_web_price_refresh()
+    asyncio.create_task(_delayed())
+
+
+def _spawn_web_price_refresh():
+    """Background: AI web-search prices for products not covered by PriceCatcher, once per day."""
+    def _run():
+        try:
+            from tools import search_market_price
+            from database import save_web_prices_bulk, get_web_price_date
+            from pricecatcher import SKU_TO_ITEM_CODE as _sku_map
+            today_str = date.today().isoformat()
+            products = get_all_products()
+            web_prices = []
+            for p in products:
+                if p.get('sku', '') in _sku_map:
+                    continue  # already covered by PriceCatcher
+                if get_web_price_date(p['name']) == today_str:
+                    continue  # already searched today
+                result = search_market_price(p['name'])
+                if result.get('found'):
+                    web_prices.append({
+                        'item_name': p['name'].upper(),
+                        'premise_name': result['store'],
+                        'district': result['district'],
+                        'price': result['price'],
+                    })
+            if web_prices:
+                save_web_prices_bulk(web_prices)
+        except Exception:
+            pass
+    threading.Thread(target=_run, daemon=True).start()
+
 
 # ── Health ────────────────────────────────────────────────────────────────────
 
@@ -121,19 +163,29 @@ def poll_events(run_id: str, offset: int = 0):
 
 @app.get('/api/market-prices')
 def market_prices():
-    """Return today's PriceCatcher prices. Falls back to local cache if DB is empty/missing."""
+    """Return today's PriceCatcher + web-searched prices. Auto-refreshes web prices once per day."""
+    global _last_web_price_refresh
+    today_str = date.today().isoformat()
+
+    rows = []
     try:
         rows = get_market_prices_today()
-        if rows:
-            return rows
     except Exception:
         pass
-    # Fallback: serve directly from local pricecatcher cache (no DB needed)
-    try:
-        from pricecatcher import fetch_today
-        return fetch_today()
-    except Exception:
-        return []
+
+    if not rows:
+        try:
+            from pricecatcher import fetch_today
+            rows = fetch_today()
+        except Exception:
+            pass
+
+    # Kick off background web-price search for uncovered products once per day
+    if _last_web_price_refresh != today_str:
+        _last_web_price_refresh = today_str
+        _spawn_web_price_refresh()
+
+    return rows
 
 
 @app.get('/api/market-prices/debug')
@@ -318,9 +370,10 @@ def chat(body: ChatRequest):
         for p in products:
             ai = insights.get(p['id'])
             ai_note = f' [{ai["assessment"]}]' if ai else ''
+            threshold = p.get('reorder_threshold') or p.get('reorder_point', 5)
             context_lines.append(
                 f'  - {p["name"]}: {p["current_stock"]} {p["unit"]}'
-                f' (reorder at {p["reorder_threshold"]}){ai_note}'
+                f' (reorder at {threshold}){ai_note}'
             )
         context = '\n'.join(context_lines)
         system = f'{system}\n\n{context}'
