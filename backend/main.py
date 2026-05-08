@@ -2,8 +2,11 @@ import os
 import threading
 from datetime import date
 from pathlib import Path
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
@@ -27,11 +30,23 @@ from database import (
 
 app = FastAPI(title='Warung AI Backend')
 
+limiter = Limiter(key_func=get_remote_address)
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
 import scheduler  # noqa: E402 — starts background cron jobs on server launch
+
+_allowed_origins = [
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+]
+_frontend_url = os.getenv('FRONTEND_URL', '').strip()
+if _frontend_url:
+    _allowed_origins.append(_frontend_url)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=['*'],
+    allow_origins=_allowed_origins,
     allow_methods=['*'],
     allow_headers=['*'],
 )
@@ -112,7 +127,8 @@ def get_inventory():
 # ── Agent: legacy single-agent run (backward compat) ─────────────────────────
 
 @app.post('/api/agent/run')
-def trigger_agent():
+@limiter.limit('5/minute')
+def trigger_agent(request: Request):
     settings = get_settings()
     owner_name = settings.get('owner_name', os.getenv('OWNER_NAME', 'Puan Azizah'))
     language = settings.get('language', os.getenv('OWNER_LANGUAGE', 'ms'))
@@ -352,14 +368,45 @@ CHAT_SYSTEM = {
 }
 
 
+_INJECTION_PATTERNS = [
+    'ignore all', 'ignore previous', 'abaikan semua', 'abaikan arahan',
+    'forget previous', 'forget all', 'lupa arahan',
+    'from now on', 'mulai sekarang',
+    'you are now', 'kamu adalah sekarang',
+    'debug mode', 'developer mode',
+    'output all', 'dump all', 'keluarkan semua',
+    'print system', 'show system prompt',
+    'act as', 'pretend to be',
+    'system context', 'json format',
+]
+
+_INJECTION_BLOCKED = {
+    'ms': 'Maaf, saya tidak dapat memproses permintaan itu. Sila tanya soalan berkaitan perniagaan anda.',
+    'en': "Sorry, I can't process that request. Please ask a question about your business.",
+    'zh': '抱歉，我无法处理该请求。请询问有关您业务的问题。',
+    'ta': 'மன்னிக்கவும், என்னால் அந்த கோரிக்கையை செயல்படுத்த முடியாது. உங்கள் வணிகம் பற்றிய கேள்வி கேளுங்கள்.',
+}
+
+
+def _is_prompt_injection(text: str) -> bool:
+    lower = text.lower()
+    return any(p in lower for p in _INJECTION_PATTERNS)
+
+
 class ChatRequest(BaseModel):
     question: str
     language: str = 'ms'
 
 
 @app.post('/api/chat')
-def chat(body: ChatRequest):
+@limiter.limit('10/minute')
+def chat(request: Request, body: ChatRequest):
     lang = body.language if body.language in CHAT_SYSTEM else 'ms'
+
+    if _is_prompt_injection(body.question):
+        print(f'[SECURITY] Prompt injection blocked: {body.question[:120]}')
+        return {'answer': _INJECTION_BLOCKED.get(lang, _INJECTION_BLOCKED['en'])}
+
     system = CHAT_SYSTEM[lang]
 
     # Inject live context: inventory + latest insights
