@@ -65,7 +65,7 @@ const MARKET_PRICES: Record<string, Array<{ name: string; marketPrice: number; u
 }
 
 // Shops that have ordered from this supplier before
-const EXISTING_CUSTOMERS: Record<string, Array<{ shop: string; owner: string; phone: string; lastOrder: string; item: string; avatar: string }>> = {
+const EXISTING_CUSTOMERS: Record<string, Array<{ shop: string; owner: string; phone: string; lastOrder: string; avatar: string }>> = {
   ahmad: [
     { shop: 'Warung Azizah',       owner: 'Puan Azizah',  phone: '011-2345 6789', lastOrder: 'Ayam Standard · 20kg',  avatar: '🏪' },
     { shop: 'Kedai Mak Teh',       owner: 'Mak Teh',      phone: '012-8877 6655', lastOrder: 'Ayam Kampung · 10kg',   avatar: '🍛' },
