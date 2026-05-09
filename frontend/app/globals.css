@@ -4,11 +4,23 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: light;
+}
+
 html {
-  font-size: 16px;
+  font-size: 17px;
+  scroll-behavior: smooth;
 }
 
 body {
-  background-color: #f9fafb;
+  background-color: #f3f4f6;
   font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  line-height: 1.6;
+}
+
+*:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 4px;
 }

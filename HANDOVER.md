@@ -264,6 +264,53 @@ Uses `upsert(on_conflict='sku')` for products so re-running is safe. Checks exis
 
 ---
 
+### Session 4 — Marketplace & Supplier Portal (latest)
+
+All files edited in **main root** `frontend/` — NOT in the worktree.
+
+#### New Files Created
+| File | Purpose |
+|------|---------|
+| `frontend/components/LoginPage.tsx` | Role selector (Pemilik Kedai vs Pembekal). Exports `SUPPLIERS` array. |
+| `frontend/components/MarketplacePage.tsx` | Shop owner price comparison across all 4 suppliers |
+| `frontend/components/SupplierPortal.tsx` | 3-tab supplier portal (Produk, Pelanggan & Prospek, Perisikan Harga) |
+| `frontend/components/RamadanBanner.tsx` | Dynamic festive demand predictor — export name `FestiveBanner` |
+
+#### Modified Files
+| File | Change |
+|------|--------|
+| `frontend/app/ClientShell.tsx` | Added login gate (`role` state), supplier role routing |
+| `frontend/components/NavBar.tsx` | Added `showMarketplace` + `onLogout` props |
+| `frontend/app/page.tsx` | Added `<FestiveBanner />` between stats row and architecture diagram |
+
+#### Feature Details
+
+**Login simulation** — `ClientShell.tsx` holds `role: 'owner' | 'supplier' | null`. On null → shows `<LoginPage />`. On supplier → renders `<SupplierPortal />`. Completely separate React trees so suppliers cannot see competitor data.
+
+**Marketplace** — Owner only. Shows 8 products with price offers from 4 hardcoded suppliers. Sorted cheapest first. Green highlight + "Termurah" badge for cheapest. Others show "+RM diff". No WhatsApp buttons anywhere.
+
+**SupplierPortal** — 3 tabs:
+1. 📦 Produk Saya: editable product list (click pencil → edit price → save → price immediately updates in Perisikan Harga tab)
+2. 👥 Pelanggan & Prospek: existing customers who ordered + shops looking for same products. Phone numbers as plain text only.
+3. 💹 Perisikan Harga: compares supplier live price vs retail market (Giant, Tesco, Mydin, Pasar Borong). Green = cheaper than market, orange = pricier.
+
+**FestiveBanner** — `getNextFestive()` auto-detects next upcoming festive. 4 festivities: Raya Haji (2026-05-27), Merdeka (2026-08-31), Deepavali (2026-11-08), Krismas (2026-12-25). Shows demand spike per item (urgency: high/medium/low). Expandable section shows last-year vs current stock with deficit. Closes on X button.
+
+#### Critical Constraints Added This Session
+- **NO WhatsApp buttons** — banned (stated as app limitation in presentation). Show phone numbers as plain text only.
+- **DO NOT touch AI logic** — `page.tsx` axios calls, all backend files are off-limits.
+- **AxiosError: Network Error on dashboard** = Python backend not running at localhost:8000. Pre-existing issue, not caused by frontend changes.
+- **Always edit main root**, never the worktree path `.claude/worktrees/...`
+
+#### Real-World Implementation (Judge Q&A)
+- **Auth:** Replace role state with NextAuth / Supabase Auth. `supplier_id` in JWT claim.
+- **Data:** PostgreSQL tables — `suppliers`, `supplier_products`, `market_prices`, `orders`. Row-Level Security for supplier privacy.
+- **Price Intel:** Weekly cron scrapes retail prices into `market_prices` table. Supplier fetches via `GET /api/market-prices/:supplier_id`.
+- **Festive Predictor:** ML model (or moving average) on `sales_history` grouped by festive season → predicted demand multiplier per product. Dates stay hardcoded.
+- **Prospect Discovery:** When shop raises "Supplier Request" for a category → appears in matching suppliers' Prospek tab.
+
+---
+
 ## What Could Be Done Next
 
 - Add ability for owner to manually update/correct a product's market price

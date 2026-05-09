@@ -38,7 +38,9 @@ import scheduler  # noqa: E402 — starts background cron jobs on server launch
 
 _allowed_origins = [
     'http://localhost:3000',
+    'http://localhost:3001',
     'http://127.0.0.1:3000',
+    'http://127.0.0.1:3001',
 ]
 _frontend_url = os.getenv('FRONTEND_URL', '').strip()
 if _frontend_url:

@@ -83,7 +83,7 @@ export default function RestockBudgetCard({ products, cashOnHand, language }: Pr
 
   if (restockItems.length === 0) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 p-4">
+      <div className="bg-white rounded-2xl border-2 border-blue-200 shadow-md p-4">
         <h2 className="text-sm text-gray-700 mb-3">💰 {t.title}</h2>
         <p className="text-xs text-green-600 text-center py-4">{t.noRestock}</p>
       </div>
@@ -91,9 +91,9 @@ export default function RestockBudgetCard({ products, cashOnHand, language }: Pr
   }
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-      <div className="px-4 py-3 border-b border-gray-100">
-        <h2 className="text-sm text-gray-700">💰 {t.title}</h2>
+    <div className="bg-blue-50/30 rounded-2xl border-2 border-blue-200 shadow-md overflow-hidden">
+      <div className="px-4 py-3 border-b-2 border-blue-100 bg-blue-50">
+        <h2 className="text-sm font-semibold text-blue-800">💰 {t.title}</h2>
       </div>
 
       {/* Cash vs Cost summary */}

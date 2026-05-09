@@ -32,11 +32,91 @@ from database import (
     log_agent_decision, save_agent_insights,
     save_market_prices_bulk, save_web_prices_bulk, get_web_price_date,
 )
+from guardrails import validate_price, needs_approval
 
 # ── Event store ──────────────────────────────────────────────────────────────
 
 _runs: dict[str, dict] = {}
 _lock = threading.Lock()
+
+# ── Approval store (human-in-the-loop) ───────────────────────────────────────
+
+_approvals: dict[str, dict] = {}
+_approvals_lock = threading.Lock()
+
+
+def store_pending_approval(run_id: str, decision: str, finance: dict,
+                           owner_name: str, language: str,
+                           stock_insights: list, price_reports: list,
+                           reasons: list[str]) -> str:
+    """Park an AI decision for human review. Returns approval_id."""
+    approval_id = str(uuid4())[:8]
+    with _approvals_lock:
+        _approvals[approval_id] = {
+            'run_id': run_id,
+            'decision': decision,
+            'finance': finance,
+            'owner_name': owner_name,
+            'language': language,
+            'stock_insights': stock_insights,
+            'price_reports': price_reports,
+            'flag_reasons': reasons,
+            'status': 'pending',
+            'created_at': datetime.now().isoformat(),
+        }
+    return approval_id
+
+
+def get_pending_approvals() -> list[dict]:
+    with _approvals_lock:
+        return [
+            {'approval_id': k, **v}
+            for k, v in _approvals.items()
+            if v['status'] == 'pending'
+        ]
+
+
+def execute_approved(approval_id: str) -> tuple[bool, str]:
+    """Human approved — create a new run and send the Telegram alert."""
+    with _approvals_lock:
+        entry = _approvals.get(approval_id)
+        if not entry or entry['status'] != 'pending':
+            return False, 'Not found or already processed'
+        entry['status'] = 'approved'
+
+    run_id = create_run()
+
+    def _send():
+        TelegramAgent().run(
+            run_id,
+            entry['decision'],
+            entry['finance'],
+            entry['owner_name'],
+            entry['language'],
+            stock_insights=entry['stock_insights'],
+            price_reports=entry['price_reports'],
+        )
+        finish_run(run_id, entry['decision'])
+
+    threading.Thread(target=_send, daemon=True).start()
+    return True, run_id
+
+
+def reject_approval(approval_id: str, reason: str = '') -> bool:
+    with _approvals_lock:
+        entry = _approvals.get(approval_id)
+        if not entry:
+            return False
+        entry['status'] = 'rejected'
+        entry['rejection_reason'] = reason
+        entry['reviewed_at'] = datetime.now().isoformat()
+    log_agent_decision(
+        'reject_approval',
+        {'approval_id': approval_id},
+        {'reason': reason},
+        f'Human rejected AI decision: {reason or "no reason given"}',
+    )
+    return True
 
 import time
 
@@ -226,21 +306,37 @@ class PriceAgent:
                          f'{item["name"]}: Price outdated or missing. Searching web...')
                     web_result = search_market_price(item['name'])
                     if web_result.get('found'):
-                        market = {
-                            'price': web_result['price'],
-                            'premise_name': web_result['store'],
-                            'district': web_result['district'],
-                            'address': web_result['district'],
-                        }
-                        web_searched_prices.append({
-                            'item_name': item['name'].upper(),
-                            'premise_name': web_result['store'],
-                            'district': web_result['district'],
-                            'price': web_result['price'],
-                        })
-                        emit(run_id, self.NAME, '🌐', 'insight',
-                             f'{item["name"]}: Web found RM{web_result["price"]:.2f} '
-                             f'at {web_result["store"]} ({web_result["district"]}) — saved.')
+                        # ── Security filter: validate AI price before trusting it ──
+                        ok, reason = validate_price(
+                            item['name'],
+                            web_result['price'],
+                            supplier_price or None,
+                        )
+                        if not ok:
+                            emit(run_id, self.NAME, '🛡️', 'warning',
+                                 f'{item["name"]}: AI price BLOCKED by security filter — {reason}')
+                            log_agent_decision(
+                                'validate_price',
+                                {'item': item['name'], 'ai_price': web_result['price']},
+                                {'blocked': True, 'reason': reason},
+                                f'Security filter rejected AI price for {item["name"]}',
+                            )
+                        else:
+                            market = {
+                                'price': web_result['price'],
+                                'premise_name': web_result['store'],
+                                'district': web_result['district'],
+                                'address': web_result['district'],
+                            }
+                            web_searched_prices.append({
+                                'item_name': item['name'].upper(),
+                                'premise_name': web_result['store'],
+                                'district': web_result['district'],
+                                'price': web_result['price'],
+                            })
+                            emit(run_id, self.NAME, '🌐', 'insight',
+                                 f'{item["name"]}: Web found RM{web_result["price"]:.2f} '
+                                 f'at {web_result["store"]} ({web_result["district"]}) — validated & saved.')
                     else:
                         emit(run_id, self.NAME, '⚠️', 'warning',
                              f'{item["name"]}: Web search found no price data.')

@@ -1,6 +1,6 @@
 'use client'
 import { useState, useEffect, useCallback } from 'react'
-import { Package, Search, RefreshCw, Brain, BarChart3 } from 'lucide-react'
+import { Package, Search, RefreshCw, Brain, BarChart3, TrendingDown, AlertTriangle } from 'lucide-react'
 import axios from 'axios'
 import AIConfidenceTable from '../../components/AIConfidenceTable'
 import PriceIntelligenceCard from '../../components/PriceIntelligenceCard'
@@ -41,12 +41,12 @@ function StockBadge({ p }: { p: Product }) {
   const { t } = useLanguage()
   const threshold = reorderAt(p)
   if (p.current_stock === 0)
-    return <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded-full">{t.badge_empty}</span>
+    return <span className="px-3 py-1 bg-red-100 text-red-700 text-sm font-medium rounded-full border border-red-200">{t.badge_empty}</span>
   if (p.current_stock <= threshold * 0.5)
-    return <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded-full">{t.badge_critical}</span>
+    return <span className="px-3 py-1 bg-red-100 text-red-700 text-sm font-medium rounded-full border border-red-200">{t.badge_critical}</span>
   if (p.current_stock <= threshold)
-    return <span className="px-2 py-0.5 bg-yellow-100 text-yellow-700 text-xs rounded-full">{t.badge_low}</span>
-  return <span className="px-2 py-0.5 bg-green-100 text-green-700 text-xs rounded-full">{t.badge_ok}</span>
+    return <span className="px-3 py-1 bg-yellow-100 text-yellow-700 text-sm font-medium rounded-full border border-yellow-200">{t.badge_low}</span>
+  return <span className="px-3 py-1 bg-green-100 text-green-700 text-sm font-medium rounded-full border border-green-200">{t.badge_ok}</span>
 }
 
 export default function InventoryPage() {
@@ -95,7 +95,6 @@ export default function InventoryPage() {
 
   useEffect(() => { load() }, [load])
 
-  // Re-fetch market prices every 30s so agent-searched prices appear without manual refresh
   useEffect(() => {
     const interval = setInterval(loadPrices, 30_000)
     return () => clearInterval(interval)
@@ -109,50 +108,75 @@ export default function InventoryPage() {
   const critCount = products.filter((p) => p.current_stock === 0 || p.current_stock <= reorderAt(p) * 0.5).length
 
   const TABS = [
-    { id: 'stock' as Tab,   label: t.inv_tab_stock,   icon: <Package size={15} /> },
-    { id: 'ai' as Tab,     label: t.inv_tab_ai,     icon: <Brain size={15} /> },
-    { id: 'prices' as Tab,  label: t.inv_tab_prices,  icon: <BarChart3 size={15} /> },
+    { id: 'stock' as Tab,  label: t.inv_tab_stock,  icon: <Package size={17} /> },
+    { id: 'ai' as Tab,    label: t.inv_tab_ai,    icon: <Brain size={17} /> },
+    { id: 'prices' as Tab, label: t.inv_tab_prices, icon: <BarChart3 size={17} /> },
   ]
 
   return (
-    <div className="min-h-screen bg-gray-50 px-4 sm:px-6 py-6">
+    <div className="min-h-screen bg-gray-50 px-4 sm:px-6 py-6 pb-20 sm:pb-6">
       <div className="max-w-5xl mx-auto space-y-5">
 
         {/* Page Header */}
-        <div className="flex items-start justify-between">
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <h1 className="text-2xl text-gray-900">{t.inv_title}</h1>
-            <p className="text-sm text-gray-500 mt-0.5">{products.length} {t.inv_subtitle_products} · {t.inv_subtitle_updated} {lastUpdated}</p>
+            <h1 className="text-3xl font-bold text-gray-900">{t.inv_title}</h1>
+            <p className="text-base text-gray-500 mt-1">
+              {products.length} {t.inv_subtitle_products} · {t.inv_subtitle_updated} {lastUpdated}
+            </p>
           </div>
-          <button onClick={load} disabled={loading} className="flex items-center gap-2 px-4 py-2 text-sm bg-white border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50 disabled:opacity-50">
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          <button
+            onClick={load}
+            disabled={loading}
+            className="flex items-center gap-2 px-4 py-2.5 text-sm bg-white border border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50 disabled:opacity-50 shadow-sm"
+          >
+            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
             {t.refresh}
           </button>
         </div>
 
         {/* Stats Row */}
         <div className="grid grid-cols-3 gap-4">
-          <div className="bg-white rounded-xl border border-gray-200 p-4 text-center">
-            <p className="text-2xl text-blue-600">{products.length}</p>
-            <p className="text-xs text-gray-500 mt-1">{t.inv_total}</p>
+          <div className="bg-blue-500 rounded-2xl shadow-md shadow-blue-200 p-5 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
+              <Package size={22} className="text-white" />
+            </div>
+            <div>
+              <p className="text-4xl font-bold text-white leading-none">{products.length}</p>
+              <p className="text-sm text-blue-100 mt-1">{t.inv_total}</p>
+            </div>
           </div>
-          <div className="bg-white rounded-xl border border-gray-200 p-4 text-center">
-            <p className="text-2xl text-yellow-600">{lowCount}</p>
-            <p className="text-xs text-gray-500 mt-1">{t.inv_low}</p>
+          <div className="bg-amber-400 rounded-2xl shadow-md shadow-amber-200 p-5 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
+              <TrendingDown size={22} className="text-white" />
+            </div>
+            <div>
+              <p className="text-4xl font-bold text-white leading-none">{lowCount}</p>
+              <p className="text-sm text-amber-100 mt-1">{t.inv_low}</p>
+            </div>
           </div>
-          <div className="bg-white rounded-xl border border-gray-200 p-4 text-center">
-            <p className="text-2xl text-red-600">{critCount}</p>
-            <p className="text-xs text-gray-500 mt-1">{t.inv_critical}</p>
+          <div className="bg-red-500 rounded-2xl shadow-md shadow-red-200 p-5 flex items-center gap-4">
+            <div className="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center flex-shrink-0">
+              <AlertTriangle size={22} className="text-red-600" />
+            </div>
+            <div>
+              <p className="text-4xl font-bold text-white leading-none">{critCount}</p>
+              <p className="text-sm text-red-100 mt-1">{t.inv_critical}</p>
+            </div>
           </div>
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 bg-white border border-gray-200 rounded-xl p-1">
+        <div className="flex gap-1.5 bg-white border border-gray-200 rounded-2xl p-1.5 shadow-sm">
           {TABS.map((tab_item) => (
             <button
               key={tab_item.id}
               onClick={() => setTab(tab_item.id)}
-              className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm transition-colors ${tab === tab_item.id ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100'}`}
+              className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-medium transition-colors ${
+                tab === tab_item.id
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-gray-600 hover:bg-gray-100'
+              }`}
             >
               {tab_item.icon}{tab_item.label}
             </button>
@@ -164,24 +188,31 @@ export default function InventoryPage() {
           <div className="space-y-4">
             {/* Search */}
             <div className="relative">
-              <Search size={16} className="absolute left-3 top-3 text-gray-400" />
+              <Search size={17} className="absolute left-4 top-3.5 text-gray-400" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t.inv_search}
-                className="w-full pl-9 pr-4 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                className="w-full pl-11 pr-4 py-3 border border-gray-200 rounded-2xl text-base focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white shadow-sm"
               />
             </div>
 
-            {/* Stock Table */}
-            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-              <div className="grid text-xs text-gray-500 border-b border-gray-100 px-5 py-3 bg-gray-50" style={{ gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1.2fr 1.5fr' }}>
-                <span>{t.inv_col_product}</span><span>{t.inv_col_cat}</span><span>{t.inv_col_stock}</span><span>{t.inv_col_reorder}</span><span>{t.inv_col_price}</span><span>{t.inv_col_market_price}</span><span>{t.inv_col_status}</span>
+            {/* Stock Table — 5 columns (removed Category + Reorder Point) */}
+            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+              <div
+                className="grid text-sm font-medium text-gray-500 border-b border-gray-100 px-5 py-3.5 bg-gray-50"
+                style={{ gridTemplateColumns: '2fr 1fr 1.2fr 1.5fr 1.5fr' }}
+              >
+                <span>{t.inv_col_product}</span>
+                <span>{t.inv_col_stock}</span>
+                <span>{t.inv_col_price}</span>
+                <span>{t.inv_col_market_price}</span>
+                <span>{t.inv_col_status}</span>
               </div>
               <div className="divide-y divide-gray-100">
                 {filtered.length === 0 && (
-                  <div className="px-5 py-10 text-center text-sm text-gray-400">
+                  <div className="px-5 py-12 text-center text-base text-gray-400">
                     {search ? t.inv_no_search : t.inv_no_data}
                   </div>
                 )}
@@ -189,41 +220,45 @@ export default function InventoryPage() {
                   const bestPrice = getBestMarketPrice(p)
                   const needsRestock = p.current_stock <= reorderAt(p)
                   return (
-                    <div key={p.id} className={`grid items-center px-5 py-3.5 hover:bg-gray-50 transition-colors ${p.current_stock === 0 ? 'bg-red-50/40' : needsRestock ? 'bg-yellow-50/40' : ''}`} style={{ gridTemplateColumns: '2fr 1fr 1fr 1fr 1fr 1.2fr 1.5fr' }}>
+                    <div
+                      key={p.id}
+                      className={`grid items-center px-5 py-4 hover:bg-gray-50 transition-colors ${
+                        p.current_stock === 0 ? 'bg-red-50/50' : needsRestock ? 'bg-yellow-50/50' : ''
+                      }`}
+                      style={{ gridTemplateColumns: '2fr 1fr 1.2fr 1.5fr 1.5fr' }}
+                    >
                       <div>
-                        <p className="text-sm text-gray-900">{p.name}</p>
-                        <p className="text-xs text-gray-400">{p.sku}</p>
+                        <p className="text-base font-medium text-gray-900">{p.name}</p>
+                        <p className="text-sm text-gray-400">{p.category}</p>
                       </div>
-                      <p className="text-xs text-gray-600">{p.category}</p>
-                      <p className={`text-sm ${needsRestock ? 'text-red-600' : 'text-gray-700'}`}>
+                      <p className={`text-base font-semibold ${needsRestock ? 'text-red-600' : 'text-gray-700'}`}>
                         {p.current_stock} {p.unit}
                       </p>
-                      <p className="text-xs text-gray-500">{reorderAt(p)} {p.unit}</p>
-                      <p className="text-sm text-gray-700">RM {p.selling_price?.toFixed(2)}</p>
+                      <p className="text-base text-gray-700">RM {p.selling_price?.toFixed(2)}</p>
                       <div>
                         {needsRestock ? (
                           bestPrice ? (
                             <div>
-                              <p className="text-sm text-green-600 tabular-nums">RM {bestPrice.price.toFixed(2)}</p>
-                              <p className="text-[11px] text-gray-400 truncate">{bestPrice.premise}</p>
+                              <p className="text-base font-semibold text-green-600">RM {bestPrice.price.toFixed(2)}</p>
+                              <p className="text-sm text-gray-400 truncate">{bestPrice.premise}</p>
                               {bestPrice.extraCount > 0 && (
-                                <p className="text-[11px] text-blue-500">+{bestPrice.extraCount} tempat lain</p>
+                                <p className="text-sm text-blue-500">+{bestPrice.extraCount} tempat lain</p>
                               )}
                             </div>
                           ) : (
-                            <p className="text-xs text-gray-300">Tiada data</p>
+                            <p className="text-sm text-gray-400">Tiada data</p>
                           )
                         ) : (
-                          <p className="text-xs text-gray-300">—</p>
+                          <p className="text-sm text-gray-300">—</p>
                         )}
                       </div>
-                      <div className="space-y-1">
+                      <div className="space-y-1.5">
                         <StockBadge p={p} />
                         {p.ai_recommended_action && (
-                          <p className="text-xs text-gray-500 truncate">{p.ai_recommended_action}</p>
+                          <p className="text-sm text-gray-500">{p.ai_recommended_action}</p>
                         )}
                         {!p.ai_recommended_action && needsRestock && (
-                          <p className="text-xs text-orange-600">Order {p.reorder_qty ?? 10} {p.unit}</p>
+                          <p className="text-sm text-orange-600 font-medium">Order {p.reorder_qty ?? 10} {p.unit}</p>
                         )}
                       </div>
                     </div>
