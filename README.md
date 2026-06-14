@@ -4,6 +4,8 @@ An autonomous multi-agent AI system that monitors stock levels, predicts stockou
 
 Designed for ~700,000 Malaysian warung owners who still manage inventory with pen and paper. Large buttons, simple UI, no ERP needed. Supports Bahasa Malaysia, English, Mandarin, and Tamil.
 
+**Live Demo:** [warung-ai-nine.vercel.app](https://warung-ai-nine.vercel.app/)
+
 ---
 
 ## Features
