@@ -1,6 +1,6 @@
-# WarungAI — Autonomous AI Inventory Agent for Kedai Runcit
+# WarungAI: Autonomous AI Inventory Agent for Kedai Runcit
 
-An autonomous multi-agent AI system that monitors stock levels, predicts stockouts, compares supplier prices, assesses cashflow risk, and sends Telegram alerts — built for Malaysian *kedai runcit* (corner shop) owners.
+An autonomous multi-agent AI system that monitors stock levels, predicts stockouts, compares supplier prices, assesses cashflow risk, and sends Telegram alerts, built for Malaysian *kedai runcit* (corner shop) owners.
 
 Designed for ~700,000 Malaysian warung owners who still manage inventory with pen and paper. Large buttons, simple UI, no ERP needed. Supports Bahasa Malaysia, English, Mandarin, and Tamil.
 
@@ -8,14 +8,14 @@ Designed for ~700,000 Malaysian warung owners who still manage inventory with pe
 
 ## Features
 
-- **Multi-agent pipeline** — Orchestrator → Stock Agent → Price Agent → Financial Agent → Telegram Agent, all powered by Claude AI
-- **Stockout prediction** — AI confidence scores per item based on stock level and sales velocity
-- **Supplier price comparison** — Pulls from Malaysian government PriceCatcher data daily
-- **Cashflow monitoring** — Daily revenue, expenses, and net profit with date-stable numbers
-- **Telegram alerts** — Morning briefings and critical stock alerts delivered to your phone
-- **Multilingual** — Bahasa Malaysia, English, Mandarin (中文), Tamil (தமிழ்)
-- **Auto-loop dashboard** — Agent runs every 2 minutes automatically, with a live countdown
-- **Background scheduler** — 7am price fetch, 8am morning briefing, every-6h stock check
+- **Multi-agent pipeline**: Orchestrator → Stock Agent → Price Agent → Financial Agent → Telegram Agent, all powered by Claude AI
+- **Stockout prediction**: AI confidence scores per item based on stock level and sales velocity
+- **Supplier price comparison**: Pulls from Malaysian government PriceCatcher data daily
+- **Cashflow monitoring**: Daily revenue, expenses, and net profit with date-stable numbers
+- **Telegram alerts**: Morning briefings and critical stock alerts delivered to your phone
+- **Multilingual**: Bahasa Malaysia, English, Mandarin (中文), Tamil (தமிழ்)
+- **Auto-loop dashboard**: Agent runs every 2 minutes automatically, with a live countdown
+- **Background scheduler**: 7am price fetch, 8am morning briefing, every-6h stock check
 
 ---
 
@@ -38,21 +38,21 @@ Designed for ~700,000 Malaysian warung owners who still manage inventory with pe
 ```
 warung-ai/
 ├── backend/
-│   ├── main.py           # FastAPI app — all API endpoints, imports scheduler on startup
+│   ├── main.py           # FastAPI app, all API endpoints, imports scheduler on startup
 │   ├── agents.py         # Multi-agent pipeline (Orchestrator → Stock → Price → Financial → Telegram)
 │   ├── agent.py          # Legacy single-agent loop (kept for reference)
 │   ├── scheduler.py      # APScheduler background jobs (7am, 8am, every 6h)
 │   ├── tools.py          # Agent tool functions: check_stock, predict_stockout, compare_prices, etc.
 │   ├── database.py       # Supabase helpers + settings reader
 │   ├── pricecatcher.py   # Downloads daily Malaysian PriceCatcher price data
-│   ├── schema.sql        # Full DB schema — run once in Supabase SQL Editor
+│   ├── schema.sql        # Full DB schema, run once in Supabase SQL Editor
 │   ├── schema_v2.sql     # Schema update adding agent_logs table
 │   ├── seed_data.py      # Seed script to populate demo inventory data
 │   └── requirements.txt  # Python dependencies
 ├── frontend/
 │   ├── app/
 │   │   ├── page.tsx          # Dashboard: auto-loops agent every 120s, live countdown
-│   │   ├── ClientShell.tsx   # SPA shell — all tabs mounted in DOM, no state loss on switch
+│   │   ├── ClientShell.tsx   # SPA shell, all tabs mounted in DOM, no state loss on switch
 │   │   ├── layout.tsx        # Root layout
 │   │   ├── inventory/        # Stock table with AI confidence scores + price intelligence
 │   │   ├── cashflow/         # Revenue & expense charts
@@ -108,7 +108,7 @@ ANTHROPIC_API_KEY=sk-ant-...
 SUPABASE_URL=https://xxxx.supabase.co
 SUPABASE_KEY=eyJhbGc...
 TELEGRAM_BOT_TOKEN=123456:ABC-...
-TELEGRAM_CHAT_ID=your_chat_id        # optional — can be set via dashboard UI
+TELEGRAM_CHAT_ID=your_chat_id        # optional, can be set via dashboard UI
 OWNER_NAME=Puan Azizah               # optional fallback
 OWNER_LANGUAGE=ms                    # ms | en | zh | ta
 ```
@@ -172,7 +172,7 @@ Orchestrator Agent
     └── Telegram Agent    → send_telegram_alert() to owner's phone
 ```
 
-Each agent uses Claude claude-sonnet-4-6 with tool use. The orchestrator decides which agents to call and in what order — you only give it the goal.
+Each agent uses Claude claude-sonnet-4-6 with tool use. The orchestrator decides which agents to call and in what order; you only give it the goal.
 
 ### Scheduled Jobs
 
@@ -184,7 +184,7 @@ Each agent uses Claude claude-sonnet-4-6 with tool use. The orchestrator decides
 
 ### SPA Shell Navigation
 
-`ClientShell.tsx` mounts all 5 pages in the DOM at once and uses CSS `hidden` to show/hide them. Tab switches use `window.history.pushState()` — no Next.js router remounts, no state loss, countdown timer keeps running while you browse other tabs.
+`ClientShell.tsx` mounts all 5 pages in the DOM at once and uses CSS `hidden` to show/hide them. Tab switches use `window.history.pushState()`, so there are no Next.js router remounts, no state loss, and the countdown timer keeps running while you browse other tabs.
 
 ---
 
@@ -224,14 +224,14 @@ Each agent uses Claude claude-sonnet-4-6 with tool use. The orchestrator decides
 | `zh` | Mandarin (中文) |
 | `ta` | Tamil (தமிழ்) |
 
-Language is stored in the Supabase `settings` table and passed to Claude on every agent run. All responses — dashboard text and Telegram alerts — are generated in the selected language.
+Language is stored in the Supabase `settings` table and passed to Claude on every agent run. All responses, including dashboard text and Telegram alerts, are generated in the selected language.
 
 ---
 
 ## Demo Buttons
 
-- **Reset Stok** — Refills all inventory to maximum stock (useful for live demos)
-- **Simulasi 3 Hari** — Burns down stock by simulating 3 days of sales, then triggers the agent immediately so you can see low-stock alerts
+- **Reset Stok**: Refills all inventory to maximum stock (useful for live demos)
+- **Simulasi 3 Hari**: Burns down stock by simulating 3 days of sales, then triggers the agent immediately so you can see low-stock alerts
 
 ---
 
