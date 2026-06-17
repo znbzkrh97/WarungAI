@@ -1,8 +1,8 @@
 # WarungAI: Autonomous AI Inventory Agent for Kedai Runcit
 
-An autonomous multi-agent AI system that monitors stock levels, predicts stockouts, compares supplier prices, assesses cashflow risk, and sends Telegram alerts, built for Malaysian *kedai runcit* (corner shop) owners.
+Autonomous multi-agent AI system for Malaysian kedai runcit owners. Monitors stock, predicts stockouts, compares supplier prices, shows the nearest store with the lowest price, and sends Telegram alerts.
 
-Designed for ~700,000 Malaysian warung owners who still manage inventory with pen and paper. Large buttons, simple UI, no ERP needed. Supports Bahasa Malaysia, English, Mandarin, and Tamil.
+Designed for Malaysian warung owners who still manage inventory with pen and paper. Large buttons, simple UI, no ERP needed. Supports Bahasa Malaysia, English, Mandarin, and Tamil.
 
 **Live Demo:** [warung-ai-nine.vercel.app](https://warung-ai-nine.vercel.app/)
 
